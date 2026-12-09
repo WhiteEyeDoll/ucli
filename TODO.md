@@ -17,7 +17,7 @@ There is no hardware to test against, and the OpenAPI specification is too loose
 A spike showed it works, and a second run reproduced it:
 
 - **Image.** Ubiquiti publishes no container image, but its Linux installer is a program with a ZIP archive appended, and the archive's `image.tar` is an OCI image podman builds on directly (`FROM oci-archive:`). A Containerfile of ucli's own extracts it from the official installer, pinned by URL and digest, without running the installer; the image is built locally or in CI, never published.
-- **Running it.** Rootless, without `--privileged` or added capabilities, with `--systemd=always`, on a podman network of its own: UniFi OS expects one interface named `eth0`, which the network names so, and restarts in a loop without it. It uses about 1.6 GB of memory.
+- **Running it.** Rootless, without `--privileged` or added capabilities, with `--systemd=always`, on an internal podman network of its own, which keeps it from reporting to Ubiquiti and Sentry as it otherwise does: UniFi OS expects one interface named `eth0`, which the network names so, and restarts in a loop without it. It uses about 1.6 GB of memory.
 - **Setup.** Fully automated, with a local owner and no UI.com account: `POST /api/setup`, a fresh sign-in for its CSRF token, then an API key from the users service. About 72 s from start to a working key.
 - **Version.** UniFi OS Server 6.0.24 bundles UniFi Network 10.6.109, older than the v11.1.61 API reference; what was added since cannot be tested on it.
 - **Networks without devices.** Unmanaged networks can be created, changed, and deleted. Switch- and gateway-managed networks are refused with 400, for lack of a switch or gateway; the site's system-defined Default network can be read but not deleted.

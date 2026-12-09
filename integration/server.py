@@ -12,16 +12,18 @@ builds ``integration/server/Containerfile`` on it. It downloads unifi-emu's
 source, pinned by its SHA-256 too, and builds ``integration/devices/
 Containerfile`` from it: the emulated devices.
 
-``up`` runs the server and the devices on a podman network of their own,
-waits for the Network application, and sets it up headlessly: a local owner
-with a new random password, no UI.com account, and an API key. It adopts a
-gateway and a switch, through the API, and writes the server's address,
-certificate, API key, default site, and devices to the state directory,
-privately, for the live tests to read. ``down`` removes the containers, their
-network, and the state; the containers have no volumes, so nothing is kept.
+``up`` runs the server and the devices on an internal podman network of their
+own, with no route to anywhere else, waits for the Network application, and
+sets it up headlessly: a local owner with a new random password, no UI.com
+account, and an API key. It adopts a gateway and a switch, through the API,
+and writes the server's address, certificate, API key, default site, and
+devices to the state directory, privately, for the live tests to read.
+``down`` removes the containers, their network, and the state; the
+containers have no volumes, so nothing is kept.
 
-Nothing here talks to anything but the download servers and the containers;
-the server is published on 127.0.0.1 only.
+Nothing here talks to anything but the download servers and the containers,
+which reach nothing but each other; the server is published on 127.0.0.1
+only.
 """
 
 import argparse
@@ -239,13 +241,19 @@ def _build(tag: str, directory: Path, archive: Path, *arguments: str) -> None:
 def up(port: int, directory: Path) -> None:
     """Start the server and the devices, set them up, and leave the state in
     ``directory``."""
-    for container in (CONTAINER, DEVICES_CONTAINER):
-        if podman("container", "exists", container, check=False).returncode == 0:
-            raise ServerError(f"The container {container} exists; run down first.")
+    for kind, name in (
+        ("container", CONTAINER),
+        ("container", DEVICES_CONTAINER),
+        ("network", NETWORK),
+    ):
+        if podman(kind, "exists", name, check=False).returncode == 0:
+            raise ServerError(f"The {kind} {name} exists; run down first.")
     started = time.monotonic()
     try:
-        if podman("network", "exists", NETWORK, check=False).returncode != 0:
-            podman("network", "create", NETWORK)
+        # Internal: no route out, so the server reports nothing to Ubiquiti or
+        # anyone else, and the suite needs no internet; the published port
+        # still reaches it from 127.0.0.1.
+        podman("network", "create", "--internal", NETWORK)
         podman(
             "run", "--detach", "--name", CONTAINER, *RUN_FLAGS,
             "--publish", f"{HOST}:{port}:443", IMAGE,
