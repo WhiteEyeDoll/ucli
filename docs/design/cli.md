@@ -52,9 +52,10 @@ profiles:
 ```
 
 - **`profile add`** asks for what is missing: the address, then the API key, hidden as it is typed. It connects, shows the certificate's SHA-256 fingerprint and asks whether to trust it, the way SSH asks about a new host, and saves the accepted certificate beside the configuration. `--fingerprint SHA256` accepts the certificate without asking if, and only if, its fingerprint matches, for unattended setup. It then lists the sites the key can see, to choose the default, and checks the key with one read. Each value can be given as an option instead, and the key on standard input (`--api-key-stdin`), so a script can add a profile without prompts.
-- **API keys** go in the system keyring, under the profile's name. Where there is none, such as in a container, a setting stores them in `credentials.yaml` beside the configuration instead, readable by the user alone.
-- **Files** are written privately and atomically, and refused when anyone else can change them.
-- **Environment variables** override a profile, for scripts and CI: `UCLI_PROFILE` chooses one, and `UCLI_URL`, `UCLI_API_KEY`, `UCLI_SITE`, and `UCLI_CERTIFICATE` stand in for a profile altogether, so CI needs no configuration file.
+- **API keys** go in the system keyring, under the service `ucli` and the profile's name. Only a keyring that encrypts what it keeps counts: macOS Keychain, Secret Service, or KWallet. Where there is none, such as in a container, `credentials: file` in the configuration keeps them in `credentials.yaml` beside it instead, under `api_keys`, readable by the user alone.
+- **Files** are written privately and atomically, and refused when another user than its owner or root owns them, or when anyone else can change them; `credentials.yaml` also when anyone else can read it.
+- **Choosing a profile.** `--profile`, else `UCLI_PROFILE`, else the default, else the only profile saved. The first profile added becomes the default.
+- **Environment variables** stand in for a profile, for scripts and CI: `UCLI_URL` and `UCLI_API_KEY`, with `UCLI_CERTIFICATE`, the path of a PEM file, for a certificate to trust, so CI needs no configuration file. A profile chosen as well as `UCLI_URL` is refused, as is `UCLI_API_KEY` or `UCLI_CERTIFICATE` without `UCLI_URL`, so a key is never sent to a console it was not meant for. `UCLI_SITE` overrides the profile's site, and `--site` overrides both; without any, the site is `default`.
 
 ## Input
 

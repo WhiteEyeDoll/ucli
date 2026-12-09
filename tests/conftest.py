@@ -3,7 +3,10 @@ the fake console the library's tests share."""
 
 import os
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 
+import keyring.backends.fail
+import keyring.core
 import pytest
 import typer.rich_utils
 from pydantic import SecretStr
@@ -62,6 +65,20 @@ def no_ucli_variables() -> Iterator[None]:
         for name in [name for name in os.environ if name.startswith("UCLI_")]:
             patch.delenv(name)
         yield
+
+
+@pytest.fixture(autouse=True)
+def private_configuration(tmp_path: Path) -> Iterator[Path]:
+    """Point ucli's configuration directory into the test's own directory,
+    and replace the system keyring with one that fails, so no test reads or
+    changes the developer's profiles or keyring.
+
+    Yields the configuration directory, ``ucli`` under ``XDG_CONFIG_HOME``.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+        patch.setattr(keyring.core, "_keyring_backend", keyring.backends.fail.Keyring())
+        yield tmp_path / "xdg" / "ucli"
 
 
 @pytest.fixture

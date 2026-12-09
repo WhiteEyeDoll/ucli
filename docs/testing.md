@@ -43,10 +43,12 @@ Select tests by directory or name; there are no `unit` or `integration` markers.
 | Path | What it tests |
 | ---- | ------------- |
 | `tests/cli/` | The command-line front end, through Typer's test runner |
+| `tests/profiles/` | Profiles: the configuration and credential files, the keyring, and choosing a connection |
 | `tests/resources/` | Each API resource's models and operations, against the fake API |
 | `tests/scripts/` | The release and install checks in `scripts/` |
 | `tests/support/` | Not tests: helpers the suites share, such as the import scanner, the snapshot format, and the fake API |
 | `tests/test_client.py`, `tests/test_transport.py`, `tests/test_filters.py`, `tests/test_models.py` | The library's packages, one module each |
+| `tests/test_tls.py` | TLS handshakes with a local server presenting a self-signed certificate the `openssl` command makes |
 | `tests/test_specification.py` | Every model and filter declaration against `spec/openapi.json` and its known differences |
 | `tests/test_conventions.py` | The conventions ruff cannot check: every model on a shared base, pydantic configured in one place |
 | `tests/test_architecture.py` | Which of ucli's packages may import which, read from the source |
@@ -62,6 +64,7 @@ The library's tests never open a connection: the fake API in [`tests/support/fak
 The default options turn on strict configuration and markers, warnings as errors, and the socket guard: connections only to `127.0.0.1` and `::1`, plus Unix sockets. Never disable these to make a test pass.
 
 - Write files only under `tmp_path`, and change the environment only through `monkeypatch`.
+- An autouse fixture points `XDG_CONFIG_HOME` into the test's `tmp_path` and replaces the system keyring with one that fails, so no test reads or changes your profiles or keyring; a test that needs a keyring passes `tests/support/keyring.py`'s in-memory one.
 - Autouse fixtures in [`tests/conftest.py`](../tests/conftest.py) clear every `UCLI_*` variable and the terminal variables Typer and Rich read, so neither your settings nor your terminal reaches a test.
 - The socket guard does not reach child processes. Subprocess tests, such as the fresh-process import check, must stay local and read-only, and must never receive real credentials.
 

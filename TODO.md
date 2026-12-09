@@ -33,14 +33,13 @@ Decided, in [`docs/design/`](docs/design/README.md), with the [conventions](docs
 
 Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering, and sites and networks, tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
 
-Left for [the live suite](#a-live-suite), because only a real server can show them:
-
-- A TLS handshake with a trusted certificate: the test server's own self-signed one.
-- The models against what the server returns, for networks it can create; the gateway- and switch-managed models are checked against the specification only, since the test server has no gateway or switch.
+TLS handshakes are tested against a local server with a self-signed certificate the `openssl` command makes. Left for [the live suite](#a-live-suite), because only a real server can show it: the models against what the server returns, for networks it can create; the gateway- and switch-managed models are checked against the specification only, since the test server has no gateway or switch.
 
 ## The command-line tool
 
-As [designed](docs/design/cli.md): profiles with keyring credentials and trusted certificates, `sites list`, and `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, with the editor, files, `--set`, and confirmation.
+Profiles are done: `ucli.profiles` keeps the configuration file, API keys in the keyring or a private file, and accepted certificates, and resolves a profile or the `UCLI_*` variables into a connection.
+
+Still to do, as [designed](docs/design/cli.md): the `profile` commands, with accepting a certificate, `sites list`, and `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, with the editor, files, `--set`, and confirmation.
 
 ## A live suite
 

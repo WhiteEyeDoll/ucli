@@ -42,7 +42,7 @@ A console usually presents a self-signed certificate, which normal verification 
 - **`Trust(certificate=pem)`**: a certificate the user has accepted, usually the console's own self-signed one, as the only trust anchor. Only that certificate, or one it signed, is accepted; the host name is not checked, because consoles' self-signed certificates name `unifi.local` or similar rather than the address used.
 - **`insecure`**: no verification at all, for a disposable test server on the same machine only. The CLI never offers it for a console.
 
-How a user accepts a certificate in the first place belongs to the [CLI's profiles](cli.md#profiles).
+`presented_certificate(url)` reads the certificate a console presents, with only a TLS handshake, and says whether `verify` would accept it; its `fingerprint` is the SHA-256 a user compares. How a user accepts it belongs to the [CLI's profiles](cli.md#profiles).
 
 ## Models
 

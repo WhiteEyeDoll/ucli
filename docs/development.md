@@ -8,7 +8,7 @@ Read [CONTRIBUTING.md](../CONTRIBUTING.md) first: it covers what to read before 
 
 ## Set up and run the tests
 
-ucli needs Python 3.14 or newer and [uv](https://docs.astral.sh/uv/). Install the locked environment:
+ucli needs Python 3.14 or newer and [uv](https://docs.astral.sh/uv/); the test suite also needs the `openssl` command, which makes the certificates of its TLS tests. Install the locked environment:
 
 ```sh
 uv sync --locked

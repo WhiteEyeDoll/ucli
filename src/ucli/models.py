@@ -7,11 +7,19 @@ JSON, an address or a UUID arrives as a string, but a number written as a
 string is refused rather than coerced.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from types import MappingProxyType
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    WrapSerializer,
+)
 from pydantic.alias_generators import to_camel
 
 # Payloads and write models share one configuration, so a part of a resource
@@ -89,3 +97,25 @@ type VlanId = Annotated[int, Field(ge=1, le=4009)]
 
 type ResourceId = UUID
 """The ID the API gives a resource."""
+
+
+def _read_only[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
+    return MappingProxyType(dict(value))
+
+
+def _as_dict(value: Mapping[object, object], handler: SerializerFunctionWrapHandler):
+    return handler(dict(value))
+
+
+type ReadOnlyMap[K, V] = Annotated[
+    Mapping[K, V], AfterValidator(_read_only), WrapSerializer(_as_dict)
+]
+"""A mapping a frozen model can hold: copied when validated, read-only
+afterwards, and serialized as a plain object."""
+
+
+def empty_map[K, V]() -> Mapping[K, V]:
+    """The default of a ``ReadOnlyMap`` field, as
+    ``Field(default_factory=empty_map)``: a plain default would be copied for
+    each model, which a read-only mapping refuses."""
+    return MappingProxyType({})

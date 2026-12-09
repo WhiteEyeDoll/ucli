@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Client library](client.md) · [Command line](cli.md)
 
-> **Status: decided; implemented but for `ucli.profiles`.** The CLI has only `ucli --version` so far.
+> **Status: decided and implemented.** The CLI has only `ucli --version` so far.
 
 ## Goals and non-goals
 

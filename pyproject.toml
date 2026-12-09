@@ -28,9 +28,13 @@ dependencies = [
     # The transport: its async client, mock transport, and SSL context.
     # Capped below 1.0, whose API is expected to change.
     "httpx>=0.28.1,<1",
+    # API keys in the system keyring, for profiles.
+    "keyring>=23.2.0",
     # Capped below the next major: the models rely on its aliases,
     # discriminated unions, and extra-field handling.
     "pydantic>=2.14.0,<3",
+    # The configuration file, YAML output, and the files the editor and -f read.
+    "pyyaml>=6.0.1",
     # The help snapshots hold the option rendering 0.29.0 introduced; capped
     # below the first release not checked, since help output is a contract.
     "typer>=0.29.0,<0.30",

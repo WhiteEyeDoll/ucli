@@ -5,4 +5,5 @@
 The first release, rebuilt from the proof of concept.
 
 - The project's checks, CI, and release workflow: lint, formatting, types, duplication, spelling, tests with 95% coverage, package and container builds, and a dependency audit.
+- Profiles: the configuration file, API keys in the system keyring or a private file, accepted certificates, and `UCLI_*` environment variables for scripts and CI.
 - An asynchronous client library for the integration API, v11.1.61: sites and networks, with typed models by management type, pagination, filter expressions, TLS by verification or a trusted certificate, and errors that never show an API key or a response's data.

@@ -71,6 +71,14 @@ class NotFoundError(UcliError):
     code = "not_found"
 
 
+class ConfigurationError(UcliError):
+    """A profile, the configuration file, the credentials, or the ``UCLI_*``
+    environment variables that stand in for a profile, are missing, wrong, or
+    unsafe to use."""
+
+    code = "invalid_configuration"
+
+
 class ResponseError(UcliError):
     """The console answered with something ucli cannot read."""
 

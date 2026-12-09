@@ -6,8 +6,11 @@ error responses into ``ApiError``, and reading a list endpoint's pages. It
 knows no resource: a resource hands it a path and the type to parse.
 """
 
+import asyncio
+import hashlib
 import ssl
 from collections.abc import Mapping
+from contextlib import suppress
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -83,6 +86,86 @@ def tls_context(tls: Tls) -> ssl.SSLContext:
             context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
             context.verify_flags &= ~ssl.VERIFY_X509_STRICT
             return context
+
+
+class PresentedCertificate(Record):
+    """The certificate a console presented, and whether the system's trusted
+    certificates and the host name verify it."""
+
+    pem: str
+    verified: bool
+
+    @property
+    def fingerprint(self) -> str:
+        """Its SHA-256 fingerprint, as ``AB:CD:...``."""
+        return fingerprint(self.pem)
+
+
+def fingerprint(pem: str) -> str:
+    """The SHA-256 fingerprint of the PEM certificate ``pem``, as ``AB:CD:...``."""
+    try:
+        der = ssl.PEM_cert_to_DER_cert(pem)
+    except ValueError:
+        raise UcliError(
+            "The trusted certificate is not a PEM certificate.",
+            code="invalid_certificate",
+        ) from None
+    return hashlib.sha256(der).digest().hex(":").upper()
+
+
+async def presented_certificate(
+    url: str,
+    *,
+    # The console's timeout, as a Client takes it, for each handshake.
+    timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
+) -> PresentedCertificate:
+    """The certificate the console at ``url`` presents, for its user to
+    accept: verified as ``"verify"`` would, or read without any check when
+    that fails. Nothing is sent but the TLS handshake."""
+    address = httpx.URL(_base_url(url))
+    host, port = address.host, address.port or 443
+    try:
+        der = await _handshake(host, port, tls_context("verify"), timeout=timeout)
+    except ssl.SSLCertVerificationError:
+        der = await _handshake(host, port, tls_context("insecure"), timeout=timeout)
+        verified = False
+    else:
+        verified = True
+    return PresentedCertificate(pem=ssl.DER_cert_to_PEM_cert(der), verified=verified)
+
+
+async def _handshake(
+    host: str,
+    port: int,
+    context: ssl.SSLContext,
+    *,
+    timeout: float,  # noqa: ASYNC109 - presented_certificate's
+) -> bytes:
+    """The certificate the server at ``host`` presents in a handshake under
+    ``context``, as DER."""
+    try:
+        async with asyncio.timeout(timeout):
+            _, writer = await asyncio.open_connection(
+                host, port, ssl=context, server_hostname=host
+            )
+    except ssl.SSLCertVerificationError:
+        raise
+    except TimeoutError:
+        raise TransportError(
+            "The console did not answer in time (TimeoutError).",
+            sent=False,
+            code="timed_out",
+        ) from None
+    except OSError as error:
+        raise TransportError(
+            f"Could not reach the console ({type(error).__name__}).", sent=False
+        ) from None
+    try:
+        return writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    finally:
+        writer.close()
+        with suppress(OSError):
+            await writer.wait_closed()
 
 
 class Identified(Protocol):
