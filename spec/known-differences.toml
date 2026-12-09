@@ -41,3 +41,35 @@ evidence = "The live suite against the test server, UniFi OS Server 6.0.24 with 
 handling = """
 ucli.transport reads a body without the API's fields as empty, so the
 AuthenticationError has no api_code; tests/support/fake_api.py answers so."""
+
+[inter-vlan-routing-network]
+kind = "behaviour"
+schema = "Network overview"
+field = "vlanId"
+behaviour = """
+About ten seconds after the first network a switch manages is created, the
+console adds a gateway network of its own, "Inter-VLAN routing", on VLAN 4040,
+with metadata.origin USER_DEFINED; the specification bounds a VLAN ID to 4009,
+in a network's overview and details as in a write. A write with a VLAN ID above
+4009 is refused with 400, so this network cannot be updated, keeping its VLAN
+ID or not; it can be deleted."""
+evidence = """
+The test server, UniFi OS Server 6.0.24 with Network 10.6.109, with an
+emulated USW Pro Max 24 adopted."""
+handling = """
+ucli.models.AnyVlanId, 1 to 4094, holds a VLAN ID read from the console;
+ucli.models.VlanId, 1 to 4009, one a write sends. A network's as_write raises
+UnwritableError, code unwritable_values, for a network a write cannot hold."""
+
+[empty-domain-name]
+kind = "behaviour"
+schema = "IPv4 DHCP Server Configuration"
+field = "domainName"
+behaviour = """
+A DHCP server sent without a domain name comes back with an empty string,
+as does one sent with an empty string; a network created in UniFi Network
+may have a domain name, such as the Default network's localdomain."""
+evidence = """
+The live suite against the test server, UniFi OS Server 6.0.24 with Network
+10.6.109, for networks a gateway and a switch manage."""
+handling = "ucli.resources.networks.DhcpServer reads an empty domain name as none, which a write leaves out."

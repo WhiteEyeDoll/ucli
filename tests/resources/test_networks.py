@@ -9,10 +9,11 @@ from pydantic import ValidationError
 
 from tests.support.fake_api import SITE_ID, FakeApi, Wire, unmanaged
 from ucli.client import Client
-from ucli.errors import FilterError, NotFoundError, UnknownFieldsError
+from ucli.errors import FilterError, NotFoundError, UnwritableError
 from ucli.filters import field
 from ucli.resources.networks import (
     DhcpGuarding,
+    DhcpServer,
     GatewayDhcpServer,
     GatewayNetwork,
     GatewayNetworkSummary,
@@ -103,6 +104,24 @@ SWITCH: Wire = {
     },
 }
 
+# The network the console adds for a switch that routes: its VLAN ID is above
+# what a write may hold (spec/known-differences.toml, inter-vlan-routing-network).
+INTER_VLAN_ROUTING: Wire = {
+    "management": "GATEWAY",
+    "name": "Inter-VLAN routing",
+    "enabled": True,
+    "vlanId": 4040,
+    "cellularBackupEnabled": True,
+    "internetAccessEnabled": True,
+    "isolationEnabled": False,
+    "mdnsForwardingEnabled": False,
+    "ipv4Configuration": {
+        "autoScaleEnabled": False,
+        "hostIpAddress": "10.255.253.1",
+        "prefixLength": 24,
+    },
+}
+
 
 @pytest.fixture
 def networks(client: Client) -> Networks:
@@ -171,12 +190,55 @@ async def test_a_gateway_network_is_read_in_full(
 async def test_trusted_dhcp_servers_drop_the_consoles_placeholders(
     networks: Networks, api: FakeApi
 ) -> None:
-    # spec/known-differences.yaml: trusted-dhcp-server-placeholders.
+    # spec/known-differences.toml: trusted-dhcp-server-placeholders.
     network = await networks.get(UUID(api.add_network(GATEWAY)))
 
     assert network.dhcp_guarding == DhcpGuarding(
         trusted_dhcp_server_ip_addresses=(IPv4Address("192.0.2.1"),)
     )
+
+
+async def test_an_empty_domain_name_reads_as_none(
+    networks: Networks, api: FakeApi
+) -> None:
+    # spec/known-differences.toml: empty-domain-name.
+    served = {
+        "autoScaleEnabled": False,
+        "hostIpAddress": "198.51.100.1",
+        "prefixLength": 24,
+        "dhcpConfiguration": {
+            "mode": "SERVER",
+            "ipAddressRange": {"start": "198.51.100.10", "stop": "198.51.100.200"},
+            "leaseTimeSeconds": 86400,
+            "domainName": "",
+        },
+    }
+    network_id = api.add_network({**SWITCH, "ipv4Configuration": served})
+
+    network = await networks.get(UUID(network_id))
+
+    assert isinstance(network, SwitchNetwork)
+    dhcp = network.ipv4_configuration.dhcp_configuration
+    assert isinstance(dhcp, DhcpServer)
+    assert dhcp.domain_name is None
+
+
+async def test_a_network_the_console_made_on_a_vlan_above_4009_is_read(
+    networks: Networks, api: FakeApi
+) -> None:
+    network_id = UUID(api.add_network(INTER_VLAN_ROUTING))
+
+    assert [summary.vlan_id for summary in await networks.list()] == [4040]
+    network = await networks.get(network_id)
+
+    assert network.vlan_id == 4040
+    with pytest.raises(UnwritableError) as raised:
+        network.as_write()
+    assert (raised.value.code, raised.value.fields) == (
+        "unwritable_values",
+        ("vlanId",),
+    )
+    assert "vlanId" in raised.value.message
 
 
 @pytest.mark.parametrize(
@@ -220,7 +282,7 @@ async def test_an_update_of_a_network_with_unknown_fields_is_refused_unsent(
 ) -> None:
     network_id = UUID(api.add_network(unmanaged("IoT", 30, futureSetting=True)))
 
-    with pytest.raises(UnknownFieldsError) as raised:
+    with pytest.raises(UnwritableError) as raised:
         await networks.update(
             network_id, UnmanagedNetworkWrite(name="IoT", enabled=False, vlan_id=30)
         )

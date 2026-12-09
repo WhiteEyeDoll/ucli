@@ -1,0 +1,23 @@
+# Emulated UniFi devices for the live suite's test server: unifi-emu
+# (https://github.com/jamesbraid/unifi-emu, MIT), built from its v0.6.1 source
+# with l3-switch.patch, so that an emulated switch can manage a network. Build
+# and run it with `uv run python -m integration.server`
+# (docs/testing.md#the-live-suite); never push the image anywhere.
+#
+# integration/server.py downloads the source archive pinned by its SHA-256 and
+# puts it in the build context, where ADD unpacks it.
+FROM docker.io/library/golang:1.27.4-alpine@sha256:ea30e25680a5470bac02b08bb0e0a735fb75bd0ab7d431b9b95ee0abef362586 AS build
+ARG EMULATOR_SOURCE=unifi-emu.tar.gz
+ARG EMULATOR_COMMIT
+ADD ${EMULATOR_SOURCE} /src/
+WORKDIR /src/unifi-emu-${EMULATOR_COMMIT}
+COPY l3-switch.patch /src/
+RUN apk add --no-cache patch \
+    && patch -p1 < /src/l3-switch.patch \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /unifi-emu ./cmd/unifi-emu
+
+FROM scratch
+COPY --from=build /unifi-emu /unifi-emu
+LABEL org.opencontainers.image.title="unifi-emu with ucli's patch (ucli test devices)" \
+      org.opencontainers.image.version="0.6.1"
+ENTRYPOINT ["/unifi-emu"]

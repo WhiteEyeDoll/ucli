@@ -1,6 +1,7 @@
 """The library against the test server: what its models, filters, and
 errors assume of the API, checked where only a real server can show it."""
 
+import asyncio
 import random
 import ssl
 from collections.abc import Callable
@@ -13,18 +14,27 @@ from pydantic import SecretStr, TypeAdapter
 from integration.conftest import client_of
 from integration.server import ServerState
 from ucli.client import Client
-from ucli.errors import ApiError, AuthenticationError, NotFoundError, TransportError
+from ucli.errors import (
+    ApiError,
+    AuthenticationError,
+    NotFoundError,
+    TransportError,
+    UnwritableError,
+)
 from ucli.filters import field
 from ucli.resources.networks import (
+    AddressRange,
     DhcpGuarding,
+    DhcpServer,
+    GatewayDhcpServer,
     GatewayIpv4Configuration,
     GatewayNetwork,
     GatewayNetworkWrite,
     Networks,
     NetworkSummary,
+    NetworkWrite,
     SwitchIpv4Configuration,
     SwitchNetworkWrite,
-    UnmanagedNetwork,
     UnmanagedNetworkWrite,
 )
 from ucli.transport import Page, Transport, Trust, presented_certificate
@@ -53,10 +63,11 @@ async def test_sites_read_and_are_found_by_reference_or_name(
     assert (await client.sites.find(by_reference.name)).id == by_reference.id
 
 
-async def test_the_system_network_reads_as_a_gateway_network(networks: Networks):
-    """The site's own Default network, the only gateway network the server
-    can have without a gateway, read in full: its metadata's ``configurable``
-    is a known difference."""
+async def test_the_system_network_reads_and_writes_back_as_a_gateway_network(
+    networks: Networks,
+):
+    """The site's own Default network, read in full: its metadata's
+    ``configurable`` is a known difference."""
     summaries = await networks.list()
     default = next(summary for summary in summaries if summary.default)
     assert [summary.unknown_fields() for summary in summaries] == [()] * len(summaries)
@@ -64,27 +75,69 @@ async def test_the_system_network_reads_as_a_gateway_network(networks: Networks)
     assert isinstance(details, GatewayNetwork)
     assert details.metadata.origin == "SYSTEM_DEFINED"
     assert details.unknown_fields() == ()
-    assert details.as_write().name == details.name
+    assert (await networks.update(default.id, details.as_write())) == details
 
 
-async def test_an_unmanaged_network_is_created_changed_and_deleted(
-    networks: Networks, name: Callable[[str], str]
+def written(management: str, name: str, server: ServerState) -> NetworkWrite:
+    """A network of each management type, on a VLAN and a subnet of its own;
+    the switch is the server's, which routes."""
+    vlan_id = vlan()
+    host = IPv4Address(f"10.{vlan_id // 256}.{vlan_id % 256}.1")
+    addresses = AddressRange(start=host + 9, stop=host + 199)
+    match management:
+        case "GATEWAY":
+            return GatewayNetworkWrite(
+                name=name, enabled=True, vlan_id=vlan_id,
+                cellular_backup_enabled=False, internet_access_enabled=True,
+                isolation_enabled=False, mdns_forwarding_enabled=False,
+                ipv4_configuration=GatewayIpv4Configuration(
+                    auto_scale_enabled=False, host_ip_address=host, prefix_length=24,
+                    dhcp_configuration=GatewayDhcpServer(
+                        mode="SERVER", ip_address_range=addresses,
+                        lease_time_seconds=86400,
+                        ping_conflict_detection_enabled=True,
+                    ),
+                ),
+            )  # fmt: skip
+        case "SWITCH":
+            return SwitchNetworkWrite(
+                name=name, enabled=True, vlan_id=vlan_id,
+                cellular_backup_enabled=False, isolation_enabled=False,
+                device_id=UUID(server.switch_id),
+                ipv4_configuration=SwitchIpv4Configuration(
+                    auto_scale_enabled=False, host_ip_address=host, prefix_length=24,
+                    dhcp_configuration=DhcpServer(
+                        mode="SERVER", ip_address_range=addresses,
+                        lease_time_seconds=86400,
+                    ),
+                ),
+            )  # fmt: skip
+        case _:
+            return UnmanagedNetworkWrite(
+                name=name,
+                enabled=True,
+                vlan_id=vlan_id,
+                dhcp_guarding=DhcpGuarding(
+                    trusted_dhcp_server_ip_addresses=(IPv4Address("192.0.2.1"),)
+                ),
+            )
+
+
+@pytest.mark.parametrize("management", ["GATEWAY", "SWITCH", "UNMANAGED"])
+async def test_a_network_is_created_changed_and_deleted(
+    networks: Networks,
+    name: Callable[[str], str],
+    server: ServerState,
+    management: str,
 ):
-    wanted = UnmanagedNetworkWrite(
-        name=name("unmanaged"),
-        enabled=True,
-        vlan_id=vlan(),
-        dhcp_guarding=DhcpGuarding(
-            trusted_dhcp_server_ip_addresses=(IPv4Address("192.0.2.1"),)
-        ),
-    )
+    wanted = written(management, name(management.lower()), server)
     created = await networks.create(wanted)
-    assert isinstance(created, UnmanagedNetwork)
+    assert created.management == management
     assert created.as_write() == wanted
     assert created.unknown_fields() == ()
     assert (await networks.get(created.id)) == created
     assert (await networks.find(wanted.name)).id == created.id
-    found = await networks.list(where=field("name").like(f"{name('unm')}*"))
+    found = await networks.list(where=field("name").like(f"{wanted.name}*"))
     assert [network.id for network in found] == [created.id]
 
     changed = wanted.model_copy(update={"enabled": False, "vlan_id": vlan()})
@@ -96,6 +149,25 @@ async def test_an_unmanaged_network_is_created_changed_and_deleted(
     await networks.delete(created.id)
     with pytest.raises(NotFoundError):
         await networks.get(created.id)
+
+
+async def test_a_routing_switch_brings_a_network_no_write_can_hold(
+    networks: Networks, name: Callable[[str], str], server: ServerState
+):
+    """The console's own Inter-VLAN routing network, on VLAN 4040: a known
+    difference, inter-vlan-routing-network."""
+    await networks.create(written("SWITCH", name("routing"), server))
+    for _ in range(30):
+        summaries = await networks.list(where=field("vlanId").eq(4040))
+        if summaries:
+            break
+        await asyncio.sleep(1)
+    assert [summary.management for summary in summaries] == ["GATEWAY"]
+    routing = await networks.get(summaries[0].id)
+    assert routing.unknown_fields() == ()
+    with pytest.raises(UnwritableError) as raised:
+        routing.as_write()
+    assert raised.value.fields == ("vlanId",)
 
 
 async def test_the_server_checks_filters_itself(server: ServerState):
@@ -114,27 +186,6 @@ async def test_the_server_checks_filters_itself(server: ServerState):
         await transport.aclose()
     assert raised.value.status == 400
     assert raised.value.api_code == "api.request.invalid-filter"
-
-
-async def test_a_gateway_network_needs_a_gateway(
-    networks: Networks, name: Callable[[str], str]
-):
-    gateway = GatewayNetworkWrite(
-        name=name("gateway"),
-        enabled=True,
-        vlan_id=vlan(),
-        cellular_backup_enabled=False,
-        internet_access_enabled=True,
-        isolation_enabled=False,
-        ipv4_configuration=GatewayIpv4Configuration(
-            auto_scale_enabled=False,
-            host_ip_address=IPv4Address("192.0.2.1"),
-            prefix_length=24,
-        ),
-    )
-    with pytest.raises(ApiError) as raised:
-        await networks.create(gateway)
-    assert raised.value.status == 400
 
 
 async def test_a_switch_network_needs_its_switch(

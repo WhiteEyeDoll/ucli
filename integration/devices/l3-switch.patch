@@ -1,0 +1,21 @@
+diff --git a/inform/session.go b/inform/session.go
+index 5dd4d05..24212ad 100644
+--- a/inform/session.go
++++ b/inform/session.go
+@@ -181,6 +181,16 @@ func (s *Session) buildPayload(now time.Time) []byte {
+ 	if s.desc.HWCaps != 0 {
+ 		m["hw_caps"] = s.desc.HWCaps
+ 	}
++	// ucli's patch: every switch says it routes between VLANs, bit 1 of
++	// feature_caps (UNIFI_SWITCH_CAP_L3_ROUTING), and how many networks
++	// it can route, max_l3_intf. The Network application checks both
++	// before a switch may manage a network, and keeps no switch_caps of
++	// its own but vlan_caps 7 when a switch sends none.
++	if s.desc.Type == "usw" {
++		m["switch_caps"] = map[string]any{
++			"feature_caps": 1, "max_l3_intf": 32, "vlan_caps": 7,
++		}
++	}
+ 	if s.st.Adopted {
+ 		m["bootrom_version"] = "unknown"
+ 		m["sys_stats"] = map[string]any{

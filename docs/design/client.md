@@ -60,11 +60,11 @@ Field names are snake_case in Python (`vlan_id`) and the API's camelCase on the 
 
 The transport parses every response keeping unknown fields aside at every depth, not only at the top. A part of a resource that is both read and written, such as a network's IPv4 configuration, is therefore one `WriteModel`, used in what a get returns and in what an update sends; a network's details share their fields with its write model, by management type, and add what the console keeps itself: the ID, the metadata, and whether it is the site's default. `as_write()` turns what a get returned into what an update would send to keep it unchanged.
 
-**Stricter than the specification.** An IP address is an `IPv4Address`, not a string; a VLAN ID is an integer from 1 to 4009, never a string holding one; a closed set of strings is a `Literal`. A value the server sends that breaks one of these rules fails parsing loudly, and is either a bug in the model or a quirk to record (below), never something to coerce silently.
+**Stricter than the specification.** An IP address is an `IPv4Address`, not a string; a VLAN ID a write sends is an integer from 1 to 4009, never a string holding one, and one read back is any 802.1Q allows, from 1 to 4094, since the console gives a network it makes itself one above 4009; a closed set of strings is a `Literal`. A value the server sends that breaks one of these rules fails parsing loudly, and is either a bug in the model or a quirk to record (below), never something to coerce silently.
 
 **Nothing invented.** A write model's optional field defaults to absent, and an absent field is left out of the request, so the console applies its own default. The proof of concept defaulted `mdnsForwardingEnabled` to `true`, which overrode the site's own setting; a field the API requires has no default in the model at all.
 
-**Updates replace the whole resource.** The API's updates are `PUT`s of the complete resource (only firewall policies offer `PATCH`), so a field the request leaves out is reset. Changing one field of a network is therefore get, change, put. If the get returned fields ucli does not model, because the console is newer than ucli, a put would drop them; `update` reads the resource itself first, and refuses one that has `unknown_fields`, naming them, rather than reset settings nobody asked to change.
+**Updates replace the whole resource.** The API's updates are `PUT`s of the complete resource (only firewall policies offer `PATCH`), so a field the request leaves out is reset. Changing one field of a network is therefore get, change, put. If the get returned fields ucli does not model, because the console is newer than ucli, a put would drop them; `update` reads the resource itself first, and refuses one that has `unknown_fields`, naming them, rather than reset settings nobody asked to change. `as_write()` refuses a network holding a value no write can, such as the console's own network on VLAN 4040, since the update would be refused too.
 
 ### Models and the specification
 
@@ -75,6 +75,8 @@ The specification of the targeted version is kept as `spec/openapi.json`. A test
 - `trustedDhcpServerIpAddresses` came back from a console with empty strings as placeholders when fewer than three servers were set, which UniFi support confirmed; the test server's Network 10.6.109 does not do it.
 - A wrong API key is refused by UniFi OS before the Network application, with a body of its own instead of the API's error body.
 - A system-defined network's metadata has `configurable`, a boolean the specification does not list.
+- A switch that routes brings a gateway network the console makes itself, "Inter-VLAN routing", on VLAN 4040, above the specification's 4009; a write with that VLAN ID is refused.
+- A DHCP server without a domain name comes back with an empty one.
 
 An entry of the kind `undocumented-field` lets a model declare a field its schema lacks; the comparison test reads them.
 
@@ -117,7 +119,7 @@ Every error is a `UcliError` with a safe message and a short `code`. A `Client` 
 | `ResponseError` | The console answered with something ucli cannot read: not JSON, or not what the model expects; or a list changed while it was read (`list_changed`) | Which fields failed and why, never their values |
 | `FilterError` | A filter expression that cannot be parsed, or that the resource does not allow | The position, for parsed text |
 | `AmbiguousNameError` | `find(name)` matched more than one resource | Their IDs |
-| `UnknownFieldsError` | An update of a resource whose read had fields ucli does not model | Their names |
+| `UnwritableError` | An update of a resource whose read had fields ucli does not model (`unknown_fields`), or `as_write()` of one holding values no write can (`unwritable_values`) | Their names |
 
 A read, a get or one page of a list, is retried once after a connection failure, since it changes nothing; a second failure is raised. A change is never retried: a `TransportError` after a change was sent has `sent=True`, because the change may have happened, and its message says to check with a get.
 

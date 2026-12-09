@@ -11,9 +11,9 @@ if [ -z "${UOS_UUID:-}" ]; then
 fi
 
 # UniFi OS expects one interface named eth0 and restarts in a loop without
-# it; podman's `--network pasta:--ns-ifname,eth0` names it so.
+# it; a podman network names it so.
 if [ ! -e /sys/class/net/eth0 ]; then
-    echo "ucli-entrypoint: no eth0; run with --network pasta:--ns-ifname,eth0" >&2
+    echo "ucli-entrypoint: no eth0; run on a podman network" >&2
 fi
 
 exec /root/uos-entrypoint.sh "$@"

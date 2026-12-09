@@ -63,15 +63,15 @@ The library's tests never open a connection: the fake API in [`tests/support/fak
 
 ## The live suite
 
-`integration/` tests the library and the CLI against the test server: UniFi OS Server, run with rootless podman from [`integration/server/Containerfile`](../integration/server/Containerfile), with no volumes, and set up headlessly with a local owner and a new random password. It never runs against a real console: `uv run pytest` leaves it out, the socket guard stays on, and the suite refuses a server anywhere but `127.0.0.1`. It needs podman, with pasta, about 2 GB of memory, and a download of about 760 MB from Ubiquiti.
+`integration/` tests the library and the CLI against the test server: UniFi OS Server, run with rootless podman from [`integration/server/Containerfile`](../integration/server/Containerfile), with no volumes, and set up headlessly with a local owner and a new random password. Beside it, on a podman network of their own, run an emulated gateway and switch, which the server adopts through the API: [unifi-emu](https://github.com/jamesbraid/unifi-emu), built from [`integration/devices/Containerfile`](../integration/devices/Containerfile) with a patch of ucli's own, which makes its switch report that it routes. It never runs against a real console: `uv run pytest` leaves it out, the socket guard stays on, and the suite refuses a server anywhere but `127.0.0.1`. It needs rootless podman, about 2 GB of memory, a download of about 760 MB from Ubiquiti, and about 300 MB more for unifi-emu's source and the Go image that builds it.
 
-Build the server's image once. This downloads Ubiquiti's installer, pinned by its SHA-256, and extracts the image inside it without running it, keeping only the image, in `~/.cache/ucli/test-server/`:
+Build the images once. This downloads Ubiquiti's installer and unifi-emu's source, each pinned by its SHA-256, keeping them in `~/.cache/ucli/test-server/`, and extracts the image inside the installer without running it:
 
 ```sh
 uv run python -m integration.server build
 ```
 
-Start the server, about 75 seconds. Its address, certificate, API key, and default site go to `~/.local/state/ucli/test-server/server.json`, readable by you alone:
+Start the server and the devices, about 100 seconds. The server's address, certificate, API key, default site, and devices go to `~/.local/state/ucli/test-server/server.json`, readable by you alone:
 
 ```sh
 uv run python -m integration.server up
@@ -83,19 +83,19 @@ Run the live suite:
 uv run pytest integration
 ```
 
-Check that the server is up and answers with its key:
+Check that the containers run and the server answers with its key:
 
 ```sh
 uv run python -m integration.server status
 ```
 
-Remove the server and its state:
+Remove the containers, their network, and the state:
 
 ```sh
 uv run python -m integration.server down
 ```
 
-Every network a run creates is named `ucli-live-TAG-...`, with a tag new for each run, and is deleted when the run ends. The server bundles Network 10.6.109, older than the API version ucli targets, and has no devices: unmanaged networks can be created, changed, and deleted, while gateway- and switch-managed networks can only be read, through the site's Default network, and their creation tested for its refusal. What the suite finds that the specification does not say goes in `spec/known-differences.toml`.
+Every network a run creates is named `ucli-live-TAG-...`, with a tag new for each run, and is deleted when the run ends. The server bundles Network 10.6.109, older than the API version ucli targets. Networks of every management type can be created, changed, and deleted; the emulated gateway stays `GETTING_READY`, which they do not need. What the suite finds that the specification does not say goes in `spec/known-differences.toml`.
 
 ## Isolation
 

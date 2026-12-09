@@ -39,6 +39,14 @@ class TestReading:
         api.add_network(unmanaged("guests", 40, enabled=False))
         assert render_result(ucli("networks", "list")) == snapshot
 
+    def test_list_shows_a_network_the_console_made_above_vlan_4009(
+        self, ucli: Ucli, api: FakeApi
+    ):
+        api.add_network(unmanaged("Inter-VLAN routing", 4040))
+        result = ucli("-o", "json", "networks", "list")
+        assert result.exit_code == 0, result.output
+        assert [network["vlanId"] for network in json.loads(result.stdout)] == [4040]
+
     def test_list_as_json_holds_the_apis_shapes(self, ucli: Ucli, iot: str):
         result = ucli("-o", "json", "networks", "list")
         assert result.exit_code == 0, result.output
@@ -355,6 +363,17 @@ class TestEdit:
         terminal.confirmations = [False]
         result = ucli("networks", "edit", "iot", "--set", "vlanId=31")
         assert result.exit_code == 1
+        assert changes(api) == []
+
+    def test_a_network_the_api_cannot_write_back_is_refused_unsent(
+        self, ucli: Ucli, api: FakeApi
+    ):
+        api.add_network(unmanaged("Inter-VLAN routing", 4040))
+        result = ucli(
+            "networks", "edit", "Inter-VLAN routing", "--set", "name=x", "--yes"
+        )
+        assert result.exit_code == 1
+        assert result.stderr.startswith("error[unwritable_values]:")
         assert changes(api) == []
 
     def test_a_file_and_settings_together_are_refused(self, ucli: Ucli, api: FakeApi):

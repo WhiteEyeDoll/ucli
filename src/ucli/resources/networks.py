@@ -11,11 +11,11 @@ from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, ValidationError
 
-from ucli.errors import UnknownFieldsError
+from ucli.errors import UnwritableError
 from ucli.filters import filterable
-from ucli.models import Payload, ResourceId, VlanId, WriteModel
+from ucli.models import AnyVlanId, Payload, ResourceId, VlanId, WriteModel
 from ucli.resources.listing import Listing
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
@@ -30,7 +30,7 @@ class Metadata(Payload):
 
     origin: Literal["USER_DEFINED", "SYSTEM_DEFINED", "ORCHESTRATED"]
     # Sent, though the specification has no such field:
-    # spec/known-differences.yaml, metadata-configurable.
+    # spec/known-differences.toml, metadata-configurable.
     configurable: bool | None = None
 
 
@@ -44,11 +44,15 @@ def _without_placeholders(
     return tuple(address for address in addresses if address != "")
 
 
+def _absent_if_empty(text: str | None) -> str | None:
+    return text or None
+
+
 class DhcpGuarding(WriteModel):
     """The DHCP servers the network trusts; others' offers are dropped."""
 
     # The console pads the list with empty strings:
-    # spec/known-differences.yaml, trusted-dhcp-server-placeholders.
+    # spec/known-differences.toml, trusted-dhcp-server-placeholders.
     trusted_dhcp_server_ip_addresses: Annotated[
         tuple[IPv4Address | Literal[""], ...], AfterValidator(_without_placeholders)
     ]
@@ -78,7 +82,9 @@ class DhcpServer(WriteModel):
     ip_address_range: AddressRange
     lease_time_seconds: int = _LEASE_TIME
     dns_server_ip_addresses_override: tuple[IPv4Address, ...] | None = None
-    domain_name: str | None = None
+    # The console returns an empty string for no domain name:
+    # spec/known-differences.toml, empty-domain-name.
+    domain_name: Annotated[str | None, AfterValidator(_absent_if_empty)] = None
     gateway_ip_address_override: IPv4Address | None = None
 
 
@@ -276,12 +282,32 @@ itself and a write never sends, which a file read for a write ignores."""
 
 
 def _project[W: WriteModel](network: BaseModel, write: type[W]) -> W:
-    # Every field a write model has, a network of the same type has too.
-    return write(**{name: getattr(network, name) for name in write.model_fields})
+    # Every field a write model has, a network of the same type has too, but
+    # it may hold a value the write refuses, such as a VLAN ID above 4009.
+    try:
+        return write(**{name: getattr(network, name) for name in write.model_fields})
+    except ValidationError as error:
+        refused = tuple(
+            dict.fromkeys(
+                write.model_fields[name].alias or name
+                for name in (str(problem["loc"][0]) for problem in error.errors())
+            )
+        )
+        raise UnwritableError(
+            f"The network holds values the API refuses in a write, so it "
+            f"cannot be updated: {', '.join(refused)}.",
+            fields=refused,
+            code="unwritable_values",
+        ) from None
+
+
+# A network the console made itself may have a VLAN ID a write refuses:
+# spec/known-differences.toml, inter-vlan-routing-network.
 
 
 class GatewayNetwork(_Gatewayed, _Read):
     management: Literal["GATEWAY"]
+    vlan_id: AnyVlanId
     mdns_forwarding_enabled: bool
 
     def as_write(self) -> GatewayNetworkWrite:
@@ -291,6 +317,7 @@ class GatewayNetwork(_Gatewayed, _Read):
 
 class SwitchNetwork(_Switched, _Read):
     management: Literal["SWITCH"]
+    vlan_id: AnyVlanId
 
     def as_write(self) -> SwitchNetworkWrite:
         """What an update would send to keep the network as it is."""
@@ -299,6 +326,7 @@ class SwitchNetwork(_Switched, _Read):
 
 class UnmanagedNetwork(_Common, _Read):
     management: Literal["UNMANAGED"]
+    vlan_id: AnyVlanId
 
     def as_write(self) -> UnmanagedNetworkWrite:
         """What an update would send to keep the network as it is."""
@@ -317,7 +345,7 @@ type Network = Annotated[
 class _Summary(_Read):
     name: str
     enabled: bool
-    vlan_id: VlanId
+    vlan_id: AnyVlanId
 
 
 class GatewayNetworkSummary(_Summary):
@@ -417,7 +445,7 @@ class Networks(Listing[NetworkSummary]):
         """
         unknown = (await self.get(network_id)).unknown_fields()
         if unknown:
-            raise UnknownFieldsError(
+            raise UnwritableError(
                 f"The network has fields ucli does not know, which an update "
                 f"would reset: {', '.join(unknown)}. Change it in UniFi Network "
                 f"instead, or with a ucli that knows them.",

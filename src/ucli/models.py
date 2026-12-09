@@ -94,7 +94,12 @@ def _unknown(value: object, path: str) -> Iterator[str]:
 
 
 type VlanId = Annotated[int, Field(ge=1, le=4009)]
-"""A VLAN ID, as the API reference bounds it."""
+"""A VLAN ID a network can be given: the API refuses one above 4009."""
+
+type AnyVlanId = Annotated[int, Field(ge=1, le=4094)]
+"""Any VLAN ID 802.1Q allows, as a network read from the console may have:
+the console gives one it makes itself an ID above 4009
+(spec/known-differences.toml, inter-vlan-routing-network)."""
 
 type ResourceId = UUID
 """The ID the API gives a resource."""

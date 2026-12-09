@@ -17,13 +17,14 @@ There is no hardware to test against, and the OpenAPI specification is too loose
 A spike showed it works, and a second run reproduced it:
 
 - **Image.** Ubiquiti publishes no container image, but its Linux installer is a program with a ZIP archive appended, and the archive's `image.tar` is an OCI image podman builds on directly (`FROM oci-archive:`). A Containerfile of ucli's own extracts it from the official installer, pinned by URL and digest, without running the installer; the image is built locally or in CI, never published.
-- **Running it.** Rootless, without `--privileged` or added capabilities, with `--systemd=always` and `--network pasta:--ns-ifname,eth0`: UniFi OS expects one interface named `eth0` and restarts in a loop without it. It uses about 1.6 GB of memory.
+- **Running it.** Rootless, without `--privileged` or added capabilities, with `--systemd=always`, on a podman network of its own: UniFi OS expects one interface named `eth0`, which the network names so, and restarts in a loop without it. It uses about 1.6 GB of memory.
 - **Setup.** Fully automated, with a local owner and no UI.com account: `POST /api/setup`, a fresh sign-in for its CSRF token, then an API key from the users service. About 72 s from start to a working key.
 - **Version.** UniFi OS Server 6.0.24 bundles UniFi Network 10.6.109, older than the v11.1.61 API reference; what was added since cannot be tested on it.
-- **Networks without devices.** Unmanaged networks can be created, changed, and deleted. Switch- and gateway-managed networks are refused with 400, for lack of a switch or gateway, so only those refusals can be tested; the site's system-defined Default network can be read but not deleted.
+- **Networks without devices.** Unmanaged networks can be created, changed, and deleted. Switch- and gateway-managed networks are refused with 400, for lack of a switch or gateway; the site's system-defined Default network can be read but not deleted.
+- **Emulated devices.** [unifi-emu](https://github.com/jamesbraid/unifi-emu) speaks the devices' own inform protocol, and the API adopts its devices like real ones: with a UniFi Gateway Lite adopted, gateway-managed networks can be created, changed, and deleted. A switch may manage a network only once it reports that it routes, which unifi-emu's switches do not, so a patch of ucli's own makes them report it.
 - **Filtering.** The server checks each property's allowed functions itself: `enabled.like('x')` is refused with 400 `api.request.invalid-filter`.
 
-The Containerfile and `integration.server`, with `build`, `up`, `status`, and `down`, are in the repository; [the test-suite guide](docs/testing.md#the-live-suite) says how to run them. Still to do: run it on CI, where rootless podman 4.9 needs `passt` installed, or slirp4netns with `NET_ADMIN`, for the `eth0` interface.
+The Containerfile and `integration.server`, with `build`, `up`, `status`, and `down`, are in the repository; [the test-suite guide](docs/testing.md#the-live-suite) says how to run them. Still to do: run it on CI, where rootless podman 4.9's networks need checking; and offer the patch to unifi-emu, so that the build can drop it.
 
 ## Design documents
 
@@ -33,7 +34,7 @@ Decided, in [`docs/design/`](docs/design/README.md), with the [conventions](docs
 
 Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering, and sites and networks, tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
 
-TLS handshakes are tested against a local server with a self-signed certificate the `openssl` command makes, and [the live suite](#a-live-suite) checks the models against what the test server returns. Switch-managed networks, and gateway-managed ones other than the site's Default network, are checked against the specification only, since the test server has no gateway or switch.
+TLS handshakes are tested against a local server with a self-signed certificate the `openssl` command makes, and [the live suite](#a-live-suite) checks the models against what the test server returns.
 
 ## The command-line tool
 
@@ -43,7 +44,12 @@ Still to do: a line from the API reference for each field of a `create` template
 
 ## A live suite
 
-Done, in `integration/`: the library and the CLI against the test server, creating, changing, and deleting unmanaged networks and leaving nothing behind; reading the site's Default network as a gateway network; the refusals of gateway and switch networks, of a filter the server does not allow, and of a wrong key; and TLS with the server's own certificate, accepted by its fingerprint. It found that a wrong key is refused by UniFi OS with a body of its own, and that Network 10.6.109 does not pad the trusted DHCP servers, both now in `spec/known-differences.toml`.
+Done, in `integration/`: the library and the CLI against the test server, with an emulated gateway and switch adopted, creating, changing, and deleting networks of each management type and leaving nothing behind; reading and writing back the site's Default network; the refusals of a switch network on an unknown device, of a filter the server does not allow, and of a wrong key; and TLS with the server's own certificate, accepted by its fingerprint. It found, all now in `spec/known-differences.toml`:
+
+- A wrong key is refused by UniFi OS with a body of its own.
+- Network 10.6.109 does not pad the trusted DHCP servers.
+- A switch that routes brings a network the console makes itself, on VLAN 4040, which ucli could not list.
+- A DHCP server without a domain name comes back with an empty one.
 
 Still to do: run it on CI (see [the test server](#a-disposable-test-server-unifi-os-server)).
 

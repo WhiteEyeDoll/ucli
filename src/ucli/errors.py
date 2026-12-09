@@ -115,11 +115,16 @@ class AmbiguousNameError(UcliError):
         self.ids = tuple(ids)
 
 
-class UnknownFieldsError(UcliError):
-    """A resource holds fields ucli does not model, which an update would drop."""
+class UnwritableError(UcliError):
+    """A resource an update cannot write back as it was read: it holds fields
+    ucli does not model, which the update would drop (code
+    ``unknown_fields``), or values the API refuses in a write (code
+    ``unwritable_values``); ``fields`` names them."""
 
     code = "unknown_fields"
 
-    def __init__(self, message: str, *, fields: Iterable[str]) -> None:
-        super().__init__(message)
+    def __init__(
+        self, message: str, *, fields: Iterable[str], code: str | None = None
+    ) -> None:
+        super().__init__(message, code=code)
         self.fields = tuple(fields)
