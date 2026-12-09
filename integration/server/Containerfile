@@ -1,0 +1,34 @@
+# UniFi OS Server 6.0.24 as the live suite's disposable test server, for
+# rootless podman. Build and run it with `uv run python -m integration.server`
+# (docs/testing.md#the-live-suite); never push the image anywhere.
+#
+# The base is the OCI image inside Ubiquiti's own Linux installer, used as it
+# is. integration/server.py downloads the installer pinned by its SHA-256,
+# extracts image.tar without running the installer, checks that too, and
+# builds with it in the build context: podman refuses an archive outside it.
+ARG UOS_ARCHIVE=image.tar
+FROM oci-archive:${UOS_ARCHIVE}
+
+# What the installer passes to its container as environment.
+ENV FIRMWARE_PLATFORM=linux-x64 \
+    PRODUCT_NAME="UniFi OS Server" \
+    APP_MODEL=UOSSERVER \
+    APP_VERSION=6.0.24
+
+# Units that do nothing in a throwaway container.
+RUN for unit in getty@.service serial-getty@.service console-getty.service \
+        apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer \
+        fstrim.timer smartmontools.service snmpd.service \
+        systemd-pstore.service; do \
+      ln -sf /dev/null "/etc/systemd/system/$unit"; \
+    done
+
+COPY --chmod=0755 entrypoint.sh /usr/local/sbin/ucli-entrypoint
+
+LABEL org.opencontainers.image.title="UniFi OS Server (ucli test server)" \
+      org.opencontainers.image.version="6.0.24"
+
+# systemd's own request to shut down.
+STOPSIGNAL SIGRTMIN+3
+ENTRYPOINT ["/usr/local/sbin/ucli-entrypoint"]
+CMD []

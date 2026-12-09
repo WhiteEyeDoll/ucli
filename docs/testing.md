@@ -55,11 +55,47 @@ Select tests by directory or name; there are no `unit` or `integration` markers.
 | `tests/test_imports.py` | Every module imports as the first import of a fresh process |
 | `tests/test_harness.py` | The suite's own isolation guarantees |
 
-Test modules never import each other; shared code lives in `tests/support/`.
+Test modules never import each other; shared code lives in `tests/support/`. The live suite is in `integration/`, apart from these.
 
 The CLI's tests pass their own `Runtime` in Typer's `obj` (`tests/cli/conftest.py`): the scripted terminal in [`tests/support/terminal.py`](../tests/support/terminal.py) answers prompts, confirmations, and the editor, and records what was asked, and the fake API stands in for the console.
 
-The library's tests never open a connection: the fake API in [`tests/support/fake_api.py`](../tests/support/fake_api.py) answers through httpx's `MockTransport`, as a console would, with pages, filters, and the API's error bodies; the `client` fixture is a `Client` of it. What only a real server can show belongs to the live suite.
+The library's tests never open a connection: the fake API in [`tests/support/fake_api.py`](../tests/support/fake_api.py) answers through httpx's `MockTransport`, as a console would, with pages, filters, and the API's error bodies; the `client` fixture is a `Client` of it. What only a real server can show belongs to [the live suite](#the-live-suite).
+
+## The live suite
+
+`integration/` tests the library and the CLI against the test server: UniFi OS Server, run with rootless podman from [`integration/server/Containerfile`](../integration/server/Containerfile), with no volumes, and set up headlessly with a local owner and a new random password. It never runs against a real console: `uv run pytest` leaves it out, the socket guard stays on, and the suite refuses a server anywhere but `127.0.0.1`. It needs podman, with pasta, about 2 GB of memory, and a download of about 760 MB from Ubiquiti.
+
+Build the server's image once. This downloads Ubiquiti's installer, pinned by its SHA-256, and extracts the image inside it without running it, keeping only the image, in `~/.cache/ucli/test-server/`:
+
+```sh
+uv run python -m integration.server build
+```
+
+Start the server, about 75 seconds. Its address, certificate, API key, and default site go to `~/.local/state/ucli/test-server/server.json`, readable by you alone:
+
+```sh
+uv run python -m integration.server up
+```
+
+Run the live suite:
+
+```sh
+uv run pytest integration
+```
+
+Check that the server is up and answers with its key:
+
+```sh
+uv run python -m integration.server status
+```
+
+Remove the server and its state:
+
+```sh
+uv run python -m integration.server down
+```
+
+Every network a run creates is named `ucli-live-TAG-...`, with a tag new for each run, and is deleted when the run ends. The server bundles Network 10.6.109, older than the API version ucli targets, and has no devices: unmanaged networks can be created, changed, and deleted, while gateway- and switch-managed networks can only be read, through the site's Default network, and their creation tested for its refusal. What the suite finds that the specification does not say goes in `spec/known-differences.toml`.
 
 ## Isolation
 

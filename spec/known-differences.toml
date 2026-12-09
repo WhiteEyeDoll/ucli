@@ -13,7 +13,10 @@ field = "trustedDhcpServerIpAddresses"
 behaviour = """
 A network with fewer than three trusted DHCP servers comes back with empty
 strings in their place."""
-evidence = "Seen with the proof of concept on a console; UniFi support confirmed it."
+evidence = """
+Seen with the proof of concept on a console; UniFi support confirmed it. Not
+seen on the test server, UniFi OS Server 6.0.24 with Network 10.6.109, which
+returns the list as it was sent."""
 handling = "ucli.resources.networks.DhcpGuarding drops the empty strings when it reads the list."
 
 [metadata-configurable]
@@ -25,3 +28,16 @@ A system-defined network's metadata has a boolean, configurable, which the
 specification does not list."""
 evidence = "The Default network on the test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = "ucli.resources.networks.Metadata declares it, optional."
+
+[authentication-error-body]
+kind = "behaviour"
+schema = "Error"
+behaviour = """
+A request with a wrong API key, once the console is set up, is refused with
+401 by UniFi OS before it reaches the Network application, and the body is
+UniFi OS's own, {"error": {"code": 401, "message": "Unauthorized"}}, not the
+API's error body with its code, message, and request ID."""
+evidence = "The live suite against the test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.transport reads a body without the API's fields as empty, so the
+AuthenticationError has no api_code; tests/support/fake_api.py answers so."""

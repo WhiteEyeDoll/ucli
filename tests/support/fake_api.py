@@ -83,7 +83,11 @@ class FakeApi:
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if request.headers.get("X-API-KEY") != API_KEY:
-            return _error(401, "api.authentication.missing-credentials", "No key")
+            # UniFi OS's own refusal, not the API's error body
+            # (spec/known-differences.toml: authentication-error-body).
+            return _json(
+                {"error": {"code": 401, "message": "Unauthorized"}}, status=401
+            )
         path = request.url.path.removeprefix(PREFIX)
         for pattern, method, handler in self._routes():
             match = re.fullmatch(pattern, path)

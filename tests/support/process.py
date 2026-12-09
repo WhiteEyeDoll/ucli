@@ -10,10 +10,12 @@ def run_python(
     *args: str,
     environment: Mapping[str, str | None] | None = None,
     timeout: float = 10,
+    stdin: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """This interpreter run with ``args``, importing what the tests import.
 
-    ``environment`` changes the inherited variables: a ``None`` value removes one.
+    ``environment`` changes the inherited variables: a ``None`` value removes
+    one. ``stdin`` is its standard input.
     """
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
     for name, value in (environment or {}).items():
@@ -23,6 +25,7 @@ def run_python(
             env[name] = value
     return subprocess.run(
         [sys.executable, *args],
+        input=stdin,
         capture_output=True,
         text=True,
         env=env,

@@ -72,7 +72,8 @@ The specification of the targeted version is kept as `spec/openapi.json`. A test
 
 `spec/known-differences.toml` lists, each with its evidence, where the API's real behaviour differs from its specification, and where the specification contradicts itself. The first entries come from the proof of concept and the test server:
 
-- `trustedDhcpServerIpAddresses` comes back with empty strings as placeholders when fewer than three servers are set, which UniFi support confirmed.
+- `trustedDhcpServerIpAddresses` came back from a console with empty strings as placeholders when fewer than three servers were set, which UniFi support confirmed; the test server's Network 10.6.109 does not do it.
+- A wrong API key is refused by UniFi OS before the Network application, with a body of its own instead of the API's error body.
 - A system-defined network's metadata has `configurable`, a boolean the specification does not list.
 
 An entry of the kind `undocumented-field` lets a model declare a field its schema lacks; the comparison test reads them.

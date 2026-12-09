@@ -161,9 +161,12 @@ ignore = [
 # Tests assert, compare with expected numbers, plant synthetic secrets, and
 # run the CLI and scripts as subprocesses.
 "tests/**" = ["S101", "PLR2004", "S105", "S603", "S607"]
+# The live suite asserts, plants nothing real but reads the test server's
+# key, and runs podman and the CLI.
+"integration/**" = ["S101", "PLR2004", "S105", "S603", "S607"]
 # Pytest passes fixtures and parameters as arguments, so test modules skip
 # both argument limits.
-"tests/**/{test_*,conftest}.py" = ["PLR0913", "PLR0917"]
+"{tests,integration}/**/{test_*,conftest}.py" = ["PLR0913", "PLR0917"]
 # The release and install scripts run fixed commands.
 "scripts/**" = ["S603", "S607"]
 

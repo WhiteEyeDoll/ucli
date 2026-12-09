@@ -8,7 +8,7 @@ The proof of concept is reference material, not a base: take its findings and id
 2. [Design documents](#design-documents), reviewed before the code they describe. Done.
 3. [The client library](#the-client-library). Done.
 4. [The command-line tool](#the-command-line-tool). Done but for one item.
-5. [A live suite](#a-live-suite) against the test server.
+5. [A live suite](#a-live-suite) against the test server. Done locally; CI is still to do.
 
 ## A disposable test server: UniFi OS Server
 
@@ -23,7 +23,7 @@ A spike showed it works, and a second run reproduced it:
 - **Networks without devices.** Unmanaged networks can be created, changed, and deleted. Switch- and gateway-managed networks are refused with 400, for lack of a switch or gateway, so only those refusals can be tested; the site's system-defined Default network can be read but not deleted.
 - **Filtering.** The server checks each property's allowed functions itself: `enabled.like('x')` is refused with 400 `api.request.invalid-filter`.
 
-Still to do: move the spike's draft Containerfile and `up`/`status`/`down` command into the repository with tests, and try it on CI, where rootless podman 4.9 needs `passt` installed, or slirp4netns with `NET_ADMIN`, for the `eth0` interface.
+The Containerfile and `integration.server`, with `build`, `up`, `status`, and `down`, are in the repository; [the test-suite guide](docs/testing.md#the-live-suite) says how to run them. Still to do: run it on CI, where rootless podman 4.9 needs `passt` installed, or slirp4netns with `NET_ADMIN`, for the `eth0` interface.
 
 ## Design documents
 
@@ -33,7 +33,7 @@ Decided, in [`docs/design/`](docs/design/README.md), with the [conventions](docs
 
 Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering, and sites and networks, tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
 
-TLS handshakes are tested against a local server with a self-signed certificate the `openssl` command makes. Left for [the live suite](#a-live-suite), because only a real server can show it: the models against what the server returns, for networks it can create; the gateway- and switch-managed models are checked against the specification only, since the test server has no gateway or switch.
+TLS handshakes are tested against a local server with a self-signed certificate the `openssl` command makes, and [the live suite](#a-live-suite) checks the models against what the test server returns. Switch-managed networks, and gateway-managed ones other than the site's Default network, are checked against the specification only, since the test server has no gateway or switch.
 
 ## The command-line tool
 
@@ -43,7 +43,9 @@ Still to do: a line from the API reference for each field of a `create` template
 
 ## A live suite
 
-Tests against the [test server](#a-disposable-test-server-unifi-os-server), run apart from the main suite and never against a real console: they create, read, change, and delete what they need, and leave nothing behind. They cover what [the client library](#the-client-library) left for them.
+Done, in `integration/`: the library and the CLI against the test server, creating, changing, and deleting unmanaged networks and leaving nothing behind; reading the site's Default network as a gateway network; the refusals of gateway and switch networks, of a filter the server does not allow, and of a wrong key; and TLS with the server's own certificate, accepted by its fingerprint. It found that a wrong key is refused by UniFi OS with a body of its own, and that Network 10.6.109 does not pad the trusted DHCP servers, both now in `spec/known-differences.toml`.
+
+Still to do: run it on CI (see [the test server](#a-disposable-test-server-unifi-os-server)).
 
 ## After v0.1.0
 
