@@ -1,0 +1,23 @@
+# Glossary
+
+[Documentation index](README.md) · [Design overview](design/README.md) · [Coding conventions](conventions.md)
+
+Code, CLI output, and documents use these terms with these meanings.
+
+| Term | Meaning |
+| ---- | ------- |
+| Console | A device or server that runs the UniFi Network application and serves its API: a UniFi gateway or Cloud Key, or UniFi OS Server. |
+| Network application | The UniFi Network application on a console; its version decides which endpoints the API has. |
+| API | The UniFi Network integration API, at `/proxy/network/integration/v1/` on a console, authenticated by an API key. Never the private API the web application uses. |
+| API key | A key created in the Network application, sent as `X-API-KEY`. A secret: never in output, errors, or files other than the credential store. |
+| Profile | A saved console: its address, certificate, default site, and API key, under a local name. |
+| Site | A site of the Network application; most resources belong to one. Every console has the site `default`. |
+| Resource | A kind of thing the API manages, such as networks; also the module and object ucli has for it. |
+| Summary | What a list returns for each item, such as `NetworkSummary`: fewer fields than a get returns. |
+| Write model | What a create or update sends, such as `NetworkWrite`. |
+| Wire name | A field's name in the API and in files, camelCase, such as `vlanId`; the Python name is snake_case, `vlan_id`. |
+| Management type | A network's `management`: `GATEWAY`, `SWITCH`, or `UNMANAGED`, deciding its shape. |
+| Filter | An expression in the API's filter syntax, such as `name.like('iot*')`; also its typed tree in `ucli.filters`. |
+| Unknown field | A field a console returned that ucli does not model, such as one a newer Network application added; an update refuses a resource that has one. |
+| Known difference | A recorded way the API's behaviour differs from its specification, in `spec/known-differences.yaml`, with its evidence. |
+| Test server | The disposable UniFi OS Server the live suite runs against. |

@@ -10,7 +10,8 @@ Everything in [CONTRIBUTING.md](CONTRIBUTING.md) applies to you too. This file a
 
 Read this file and every document below in full before you start, not only the parts that seem to match the task: a rule you skipped still applies. The same holds for the user's instructions and any plan you are given.
 
-- [Documentation index](docs/README.md), and every design document it lists for the area you change.
+- [Coding conventions](docs/conventions.md), before writing any code. They override local precedent: code that breaks them is refactor debt, not an example.
+- [Design overview](docs/design/README.md) and the design document for the area you change.
 - [Test suite](docs/testing.md), before writing tests.
 
 The code is the current behaviour and the design documents are the current design. When they disagree, report the discrepancy instead of silently choosing one.

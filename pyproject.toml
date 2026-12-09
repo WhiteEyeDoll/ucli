@@ -152,6 +152,16 @@ ignore = [
 # The release and install scripts run fixed commands.
 "scripts/**" = ["S603", "S607"]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"pydantic.dataclasses".msg = "Use a BaseModel; see docs/conventions.md#choosing-a-type."
+"typing.NamedTuple".msg = "Use a BaseModel; see docs/conventions.md#choosing-a-type."
+"typing.TypedDict".msg = "Parse into a BaseModel; see docs/conventions.md#choosing-a-type."
+"collections.namedtuple".msg = "Use a BaseModel; see docs/conventions.md#choosing-a-type."
+"dataclasses".msg = "A record is a BaseModel, a resource holder an ordinary class; see docs/conventions.md#choosing-a-type."
+"enum".msg = "A closed set of strings is a Literal; see docs/conventions.md#choosing-a-type."
+"pydantic.SkipValidation".msg = "A field pydantic cannot validate belongs on an ordinary class; see docs/conventions.md#choosing-a-type."
+
+# The limits docs/conventions.md sets for every function.
 [tool.ruff.lint.mccabe]
 max-complexity = 10
 

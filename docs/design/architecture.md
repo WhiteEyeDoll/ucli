@@ -1,0 +1,56 @@
+# Architecture
+
+[Design overview](README.md) · [Client library](client.md) · [Command line](cli.md)
+
+> **Status: draft for review.** The packages below do not exist yet beyond `ucli.cli`.
+
+## Goals and non-goals
+
+ucli reads and changes the configuration of a UniFi Network application through its integration API, the one a UniFi console or UniFi OS Server serves at `/proxy/network/integration/v1/`, authenticated by an API key. It offers a Python library and a CLI built on it.
+
+ucli is not a controller, a monitoring system, or a backup tool. It does not use the private, cookie-authenticated API the UniFi web application uses, nor the cloud Site Manager API; reaching a console through Ubiquiti's cloud connector is a possible later addition (see [the client's open questions](client.md#open-questions)).
+
+## Dependency direction
+
+Arrows mean "uses".
+
+```mermaid
+flowchart TD
+    CLI[ucli.cli: commands, prompts, editor, confirmation, rendering, exit statuses] --> Profiles[ucli.profiles: configuration file, profiles, credential storage]
+    CLI --> Client
+    CLI --> Resources
+    CLI --> Filters
+    Profiles --> Client
+    Client[ucli.client: Client, the entry point] --> Resources[ucli.resources: one module per API resource]
+    Resources --> Transport[ucli.transport: HTTP, authentication, TLS, errors, pages]
+    Resources --> Filters[ucli.filters: filter expressions]
+    Resources --> Models[ucli.models: shared bases and value types]
+    Transport --> Errors[ucli.errors]
+    Transport --> Models
+    Filters --> Errors
+```
+
+The CLI is a front end: a package a person uses ucli through. Every other package is library code, and none imports a front end, Typer, Click, or Rich, so a terminal UI could be a front end of its own. `tests/test_architecture.py` enforces this from the source and lists the front ends in one place, `FRONT_ENDS`.
+
+`ucli.profiles` is library code that front ends share, not part of the documented library API in v0.1: a program may build a `Client` from its own settings instead.
+
+## Packages
+
+Paths are under `src/ucli/`.
+
+| Path | Owns | Does not own |
+| ---- | ---- | ------------ |
+| `errors.py` | `UcliError` and its subclasses, each with a code | Wording for a terminal |
+| `models.py` | The shared model bases (`Record`, `Payload`, `WriteModel`) and the value types resources share, such as an IP address or a VLAN ID | A resource's own models |
+| `transport.py` | One HTTP session to one console: the base URL, the `X-API-KEY` header, TLS verification, timeouts, JSON decoding, translating error responses into `ApiError`, and fetching a list endpoint's pages | What a resource's paths or bodies mean |
+| `filters.py` | Filter expressions: the tree, its rendering to the API's syntax, the parser from that syntax, and checking an expression against what a resource allows | Which properties a resource filters by |
+| `resources/<name>.py` | One API resource, such as `networks.py`: its read and write models, its filterable properties, and its operations, as methods over the transport | HTTP, presentation |
+| `client.py` | `Client`, which opens the transport and hands out resources | Configuration files, credentials |
+| `profiles/` | The configuration file and its profiles, credential storage in the keyring or a private file, environment overrides, and building a `Client` from a profile | Prompts, rendering, options |
+| `cli/` | Commands and options, prompts, the editor, confirmation, rendering, error codes and exit statuses | HTTP, the API's paths, the configuration file's format |
+
+## Rules that cross every layer
+
+- An API key is held by the transport and never appears in an error, a log line, output, or a model's `repr`; nor does anything the API marks as secret, such as a WiFi passphrase.
+- An error message may carry the `code` and `message` of the API's own error body, and the type of an underlying exception; never that exception's text, any other part of a response, or a request body.
+- A request that changes something is sent once. When its outcome is unknown, because the connection failed or timed out after it was sent, the error says so and nothing retries it.

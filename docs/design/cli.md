@@ -1,0 +1,97 @@
+# Command line
+
+[Design overview](README.md) · [Architecture](architecture.md) · [Client library](client.md)
+
+> **Status: draft for review.** Nothing here is implemented yet beyond `ucli --version`.
+
+What the proof of concept got wrong, and this design answers: its interactive prompts were patched together one field at a time, driving it without them took long command lines, and everything came from environment variables, with no configuration file.
+
+## Commands
+
+```text
+ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
+```
+
+| Command | Does |
+| ------- | ---- |
+| `ucli profile add NAME` | Saves a console as a profile: its address, API key, certificate, and default site |
+| `ucli profile list`, `show [NAME]`, `remove NAME`, `default NAME` | Manage the saved profiles |
+| `ucli profile check [NAME]` | Connects, and reports the Network application's version and the sites the key can see |
+| `ucli sites list` | Lists the console's sites |
+| `ucli networks list [--filter EXPR] [--limit N]` | Lists a site's networks |
+| `ucli networks get NETWORK` | Shows one network in full |
+| `ucli networks create [-f FILE]` | Creates a network from a file, or interactively |
+| `ucli networks edit NETWORK [-f FILE] [--set FIELD=VALUE ...]` | Changes a network in the editor, from a file, or field by field |
+| `ucli networks delete NETWORK` | Deletes a network |
+| `ucli networks references NETWORK` | Shows what refers to a network, such as WiFi broadcasts |
+
+Every resource added later follows the same verbs. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
+
+### Referring to resources
+
+`NETWORK` and `SITE` take a name or an ID. A name is looked up with the API's own filter, `name.eq(...)`; a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+
+## Profiles
+
+A profile is one console and how to reach it. The configuration file is `$XDG_CONFIG_HOME/ucli/config.yaml` (`~/.config/ucli/` by default):
+
+```yaml
+default: home
+profiles:
+  home:
+    url: https://192.0.2.1
+    site: default
+    certificate: certificates/home.pem
+    timeout: 10
+```
+
+- **`profile add`** asks for what is missing: the address, then the API key, hidden as it is typed. It connects, shows the certificate's SHA-256 fingerprint and asks whether to trust it, the way SSH asks about a new host, and saves the accepted certificate beside the configuration. It then lists the sites the key can see, to choose the default, and checks the key with one read. Each value can be given as an option instead, and the key on standard input (`--api-key-stdin`), so a script can add a profile without prompts.
+- **API keys** go in the system keyring, under the profile's name. Where there is none, such as in a container, a setting stores them in `credentials.yaml` beside the configuration instead, readable by the user alone.
+- **Files** are written privately and atomically, and refused when anyone else can change them.
+- **Environment variables** override a profile, for scripts and CI: `UCLI_PROFILE` chooses one, and `UCLI_URL`, `UCLI_API_KEY`, `UCLI_SITE`, and `UCLI_CERTIFICATE` stand in for a profile altogether, so CI needs no configuration file.
+
+## Input
+
+A resource is read from and written to files as the API shapes it, in YAML or JSON, with the API's field names, so a file matches the API reference.
+
+- **From a file.** `create -f network.yaml`, or `-f -` for standard input.
+- **In the editor.** `edit NETWORK` opens the network as YAML in `$VISUAL` or `$EDITOR`. Fields the API sets itself, such as `id` and `metadata`, are left out of the file. When the editor closes, the file is checked against the model; a mistake reopens the editor with the error at the top, and an unchanged or emptied file cancels.
+- **Field by field.** `edit NETWORK --set enabled=false --set vlanId=30` changes the named fields and nothing else, without an editor. A value is read as YAML, so `true`, `30`, and `[a, b]` have their types.
+- **Interactively.** `create` without `-f`, at a terminal, asks only the choices that decide the resource's shape, such as a network's management type, then opens the editor on a template of that shape: required fields first, optional ones commented out, each with a line from the API reference.
+- **Round trip.** `get -o yaml` prints the same shape `create -f` and `edit -f` read, and those ignore the fields the API sets itself, so a network can be copied or kept in version control.
+
+An update replaces the whole resource ([why](client.md#models)), so every way of editing starts from what the console holds now.
+
+## Confirmation
+
+Nothing that changes a network is sent without confirmation:
+
+- **Create and edit** show what will change, as a diff of the YAML for an edit, and ask `Apply? [y/N]`.
+- **Delete** shows the network and what refers to it, and asks the user to type its name, since deleting a network can cut devices off.
+- **`--yes`** gives the confirmation in advance, for scripts. Without a terminal, a change without `--yes` is refused before anything is sent.
+
+## Output
+
+- **`table`**, the default: chosen columns for people. Its layout is not a contract.
+- **`json`** and **`yaml`**: the API's shapes, a list as a list, for scripts and files. These are contracts.
+
+A setting in the configuration can change the default. Errors go to standard error in table output; in JSON and YAML output, an error is a document `{"error": {"code": ..., "message": ...}}` on standard output, so a script reads one stream.
+
+## Errors and exit statuses
+
+| Exit status | Meaning |
+| :---------: | ------- |
+| `0` | Done |
+| `1` | The console or the connection failed, or the user cancelled |
+| `2` | The command, its options, its input, or the configuration is wrong |
+| `130` | Interrupted |
+
+Each error has a short code, such as `not_found`, `authentication_failed`, `confirmation_required`, or `invalid_input`; when the console gave its own, such as `api.network.validation.gateway-not-found-on-site`, it is shown too. When the outcome of a change is unknown, the message says so and how to check. Messages never hold the API key, a request body, or a traceback.
+
+## Open questions
+
+1. **Naming.** `profile`, or `console` for what a profile names? `edit` or `update`? `delete` or `remove`?
+2. **Delete's confirmation.** Typing the network's name, or the same `y/N` as other changes?
+3. **Output by default.** Always `table`, or `json` when standard output is not a terminal?
+4. **The certificate.** Is trust on first use, with the fingerprint shown, enough, or should `profile add` also accept a fingerprint given in advance (`--fingerprint`) for unattended setup?
+5. **Shell completion.** Typer offers `--install-completion`; keep it, and complete profile and network names?

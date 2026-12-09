@@ -20,7 +20,8 @@ The [development container](.devcontainer/devcontainer.json) runs the same `uv s
 
 ## Before you write code
 
-- Read the [documentation index](docs/README.md) and the documents it lists for the area you are changing.
+- Read the [coding conventions](docs/conventions.md). They are rules, not suggestions, and they override what nearby code does.
+- Read the [design overview](docs/design/README.md) and the design document for the area you are changing.
 - Read the [test-suite guide](docs/testing.md). Every behaviour change needs a regression test, at the lowest level that shows it.
 - Use synthetic data everywhere: tests, issues, examples, and commit messages. Never include real API keys, console addresses, or site or device IDs.
 
