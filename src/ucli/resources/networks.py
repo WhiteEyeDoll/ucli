@@ -56,16 +56,21 @@ class DhcpGuarding(WriteModel):
     trusted_dhcp_server_ip_addresses: Annotated[
         tuple[IPv4Address | Literal[""], ...], AfterValidator(_without_placeholders)
     ]
+    """The DHCP servers whose offers clients on the network may take."""
 
 
 class AddressRange(WriteModel):
     start: IPv4Address
+    """The range's first address."""
     stop: IPv4Address
+    """The range's last address."""
 
 
 class PxeConfiguration(WriteModel):
     server_ip_address: IPv4Address
+    """The address of the server clients boot from."""
     filename: str = Field(min_length=1)
+    """The boot file clients ask that server for."""
 
 
 class DhcpRelay(WriteModel):
@@ -73,6 +78,7 @@ class DhcpRelay(WriteModel):
 
     mode: Literal["RELAY"]
     dhcp_server_ip_addresses: tuple[IPv4Address, ...]
+    """The DHCP servers clients' requests are relayed to."""
 
 
 class DhcpServer(WriteModel):
@@ -80,25 +86,42 @@ class DhcpServer(WriteModel):
 
     mode: Literal["SERVER"]
     ip_address_range: AddressRange
+    """The addresses the server hands out."""
     lease_time_seconds: int = _LEASE_TIME
+    """How long a DHCP lease lasts, in seconds."""
     dns_server_ip_addresses_override: tuple[IPv4Address, ...] | None = None
+    """The DNS servers the server gives clients; without them, it chooses
+    some itself."""
     # The console returns an empty string for no domain name:
     # spec/known-differences.toml, empty-domain-name.
     domain_name: Annotated[str | None, AfterValidator(_absent_if_empty)] = None
+    """The domain name the server gives clients."""
     gateway_ip_address_override: IPv4Address | None = None
+    """The default gateway the server gives clients; without it, the
+    network's own."""
 
 
 class GatewayDhcpServer(DhcpServer):
     """The network's own DHCP server, as a gateway runs it."""
 
     ping_conflict_detection_enabled: bool
+    """Whether the server pings an address before it hands it out, to find
+    one already in use."""
     ntp_server_ip_addresses: tuple[IPv4Address, ...] | None = None
+    """The NTP servers the server gives clients."""
     option43_value: str | None = None
+    """DHCP option 43, which must be the Network application's address."""
     pxe_configuration: PxeConfiguration | None = None
+    """Network boot (PXE) for clients."""
     tftp_server_address: str | None = None
+    """The TFTP server the server gives clients: a host name, URL, or IP
+    address."""
     time_offset_seconds: int | None = Field(default=None, ge=-86_400, le=86_400)
+    """Clients' time offset from UTC, in seconds."""
     wins_server_ip_addresses: tuple[IPv4Address, ...] | None = None
+    """The WINS servers the server gives clients."""
     wpad_url: str | None = None
+    """The web proxy auto-discovery (WPAD) URL the server gives clients."""
 
 
 type SwitchDhcpConfiguration = Annotated[
@@ -112,12 +135,11 @@ type GatewayDhcpConfiguration = Annotated[
 class AddressSelector(WriteModel):
     type: Literal["IP_ADDRESS"]
     value: IPv4Address
+    """The address."""
 
 
-class AddressRangeSelector(WriteModel):
+class AddressRangeSelector(AddressRange):
     type: Literal["IP_ADDRESS_RANGE"]
-    start: IPv4Address
-    stop: IPv4Address
 
 
 type IpAddressSelector = Annotated[
@@ -130,7 +152,10 @@ class AutoNatOutbound(WriteModel):
 
     type: Literal["AUTO"]
     wan_interface_id: ResourceId
+    """The ID of the WAN whose addresses the gateway picks from."""
     ip_address_selection_mode: Literal["MAIN", "ALL"]
+    """Which of the WAN's addresses the gateway picks from: its main one, or
+    all of them."""
 
 
 class StaticNatOutbound(WriteModel):
@@ -138,7 +163,9 @@ class StaticNatOutbound(WriteModel):
 
     type: Literal["STATIC"]
     wan_interface_id: ResourceId
+    """The ID of the WAN the addresses belong to."""
     ip_address_selectors: tuple[IpAddressSelector, ...]
+    """The addresses and address ranges outbound traffic takes."""
 
 
 type NatOutboundConfiguration = Annotated[
@@ -148,46 +175,74 @@ type NatOutboundConfiguration = Annotated[
 
 class _Ipv4Configuration(WriteModel):
     auto_scale_enabled: bool
+    """Whether the subnet resizes itself to the number of active DHCP
+    leases."""
     host_ip_address: IPv4Address
+    """The address the managing device takes on the network."""
     prefix_length: int = Field(ge=8, le=30)
+    """The subnet's prefix length, such as 24 for 255.255.255.0."""
     additional_host_ip_subnets: tuple[IPv4Interface, ...] | None = None
+    """More subnets on the same VLAN, each as the managing device's address
+    and prefix length, such as 198.51.100.1/24."""
 
 
 class SwitchIpv4Configuration(_Ipv4Configuration):
     dhcp_configuration: SwitchDhcpConfiguration | None = None
+    """The switch's DHCP server or relay for the network; without it,
+    clients take addresses statically or from another server on the VLAN."""
 
 
 class GatewayIpv4Configuration(_Ipv4Configuration):
     dhcp_configuration: GatewayDhcpConfiguration | None = None
+    """The gateway's DHCP server or relay for the network; without it,
+    clients take addresses statically or from another server on the VLAN."""
     nat_outbound_ip_address_configuration: (
         tuple[NatOutboundConfiguration, ...] | None
     ) = None
+    """The addresses outbound traffic takes, by WAN; it must name every WAN
+    with a static or PPPoE IPv4 connection."""
 
 
 class Ipv6SuffixRange(WriteModel):
     start: IPv6Address
+    """The suffix of the first address the DHCPv6 server hands out."""
     stop: IPv6Address
+    """The suffix of the last address the DHCPv6 server hands out."""
 
 
 class Ipv6DhcpConfiguration(WriteModel):
     ip_address_suffix_range: Ipv6SuffixRange
+    """The suffixes of the addresses the server hands out."""
     lease_time_seconds: int = _LEASE_TIME
+    """How long a DHCPv6 lease lasts, in seconds."""
 
 
 class Ipv6ClientAddressAssignment(WriteModel):
     slaac_enabled: bool
+    """Whether clients may configure their own addresses (SLAAC). SLAAC,
+    DHCPv6, or both must be on."""
     dhcp_configuration: Ipv6DhcpConfiguration | None = None
+    """The gateway's DHCPv6 server for the network; without it, SLAAC must
+    be on."""
 
 
 class RouterAdvertisement(WriteModel):
     priority: Literal["LOW", "MEDIUM", "HIGH"]
+    """The priority the gateway's router advertisements carry."""
 
 
 class _Ipv6Configuration(WriteModel):
     client_address_assignment: Ipv6ClientAddressAssignment
+    """How clients get their IPv6 addresses."""
     additional_host_ip_subnets: tuple[IPv6Interface, ...] | None = None
+    """More IPv6 subnets on the same VLAN, each as the gateway's address and
+    prefix length."""
     dns_server_ip_addresses_override: tuple[IPv6Address, ...] | None = None
+    """The IPv6 DNS servers clients are given; without them, the gateway
+    chooses some itself."""
     router_advertisement: RouterAdvertisement | None = None
+    """Router advertisements; without them, clients configure no addresses
+    themselves and learn no default route, even with DHCPv6."""
 
 
 class PrefixDelegationIpv6Configuration(_Ipv6Configuration):
@@ -195,12 +250,15 @@ class PrefixDelegationIpv6Configuration(_Ipv6Configuration):
 
     interface_type: Literal["PREFIX_DELEGATION"]
     prefix_delegation_wan_interface_id: ResourceId
+    """The ID of the WAN the prefix is delegated from."""
 
 
 class StaticIpv6Configuration(_Ipv6Configuration):
     interface_type: Literal["STATIC"]
     host_ip_address: IPv6Address
+    """The gateway's IPv6 address on the network."""
     prefix_length: int = Field(ge=64, le=127)
+    """The IPv6 subnet's prefix length."""
 
 
 type Ipv6Configuration = Annotated[
@@ -214,25 +272,43 @@ type Ipv6Configuration = Annotated[
 
 class _Common(WriteModel):
     name: str = Field(min_length=1)
+    """The network's name."""
     enabled: bool
+    """Whether the network is enabled."""
     vlan_id: VlanId
+    """The network's VLAN ID: 1 for the site's default network, 2 or more for
+    any other."""
     dhcp_guarding: DhcpGuarding | None = None
+    """DHCP guarding; without it, clients may take any DHCP server's
+    offer."""
 
 
-class _Switched(_Common):
+class _Routed(_Common):
     cellular_backup_enabled: bool
+    """Whether the network may use cellular data while the WAN connections
+    are down."""
     isolation_enabled: bool
+    """Whether the network is isolated from all other networks."""
+
+
+class _Switched(_Routed):
     device_id: ResourceId
+    """The ID of the layer 3 switch that manages the network."""
     ipv4_configuration: SwitchIpv4Configuration
+    """The network's IPv4 subnet and DHCP, as the switch serves them."""
 
 
-class _Gatewayed(_Common):
-    cellular_backup_enabled: bool
+class _Gatewayed(_Routed):
     internet_access_enabled: bool
-    isolation_enabled: bool
+    """Whether clients on the network may reach the internet."""
     ipv4_configuration: GatewayIpv4Configuration
+    """The network's IPv4 subnet, DHCP, and outbound NAT, as the gateway
+    serves them."""
     ipv6_configuration: Ipv6Configuration | None = None
+    """The network's IPv6 configuration; without it, the network has no
+    IPv6."""
     zone_id: ResourceId | None = None
+    """The ID of the firewall zone the network is in."""
 
 
 # What a create or an update sends.
@@ -244,6 +320,8 @@ class GatewayNetworkWrite(_Gatewayed):
 
     management: Literal["GATEWAY"] = "GATEWAY"
     mdns_forwarding_enabled: bool | None = None
+    """Whether the network takes part in mDNS forwarding; without it, the
+    site's mDNS setting decides."""
 
 
 class SwitchNetworkWrite(_Switched):

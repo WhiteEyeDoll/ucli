@@ -35,6 +35,7 @@ Parse what comes from outside, a response body, a file, an option, once, at the 
 - **One way in.** Call `model_validate` only on untrusted or unstructured input; trusted code constructs models with keyword arguments. Never build a dict just to validate it, and never `model_dump` a model to rebuild the same model.
 - **Discriminated unions** for resources whose shape depends on a field, such as a network's `management`, with one model per variant.
 - **Secrets** are `SecretStr`: an API key, a WiFi passphrase.
+- **A write model's field says what it is** in a docstring under it, which is its description and a `create` template's comment on it: from the API reference's description where it has one, corrected where the API behaves otherwise. A field fixed to one value, such as `management`, needs none.
 
 ## Collections and primitives
 
@@ -113,5 +114,5 @@ Follow the [test-suite guide](testing.md). In addition:
 - Ruff bans dataclasses, pydantic dataclasses, `SkipValidation`, `NamedTuple`, `TypedDict`, `namedtuple`, and `enum` (`TID251`), and limits complexity (`C901`), statements (`PLR0915`), arguments (`PLR0913`), and positional arguments (`PLR0917`).
 - pylint runs one check, `duplicate-code`, over every Python file.
 - The architecture tests (`tests/test_architecture.py`) read every import from the source: no library package imports a front end, Typer, Click, or Rich, and no module imports another by a computed name.
-- The conventions tests (`tests/test_conventions.py`) check what ruff cannot: every model subclasses a shared base, nothing outside `ucli/models.py` names `ConfigDict` or `model_config`, and nothing names `arbitrary_types_allowed`.
+- The conventions tests (`tests/test_conventions.py`) check what ruff cannot: every model subclasses a shared base, nothing outside `ucli/models.py` names `ConfigDict` or `model_config`, nothing names `arbitrary_types_allowed`, and every field a write model sends is described.
 - Reviewers check the rest by hand.

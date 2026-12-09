@@ -44,6 +44,7 @@ class Inner(WriteModel):
     """A part."""
 
     count: int = Field(ge=1)
+    """How many."""
 
 
 class Sample(WriteModel):
@@ -52,9 +53,12 @@ class Sample(WriteModel):
 
     kind: Literal["ONE"] = "ONE"
     choice: Literal["A", "B"]
+    """Which one."""
     count: Annotated[int, Field(ge=0)]
     plain: int
     address: str | None = None
+    """Where the sample is kept, which a description long enough to need two
+    lines says."""
     inner: Inner
     parts: tuple[Inner, ...] | None = None
     flag: bool | None = None
@@ -62,16 +66,24 @@ class Sample(WriteModel):
 
 
 def test_a_template_lists_required_fields_and_comments_out_the_rest():
+    # A description wraps at 79 columns, and sets a top-level field apart.
     assert template(Sample) == (
         "# A sample\n"
         "# over two lines.\n"
         "# Fill in the fields; remove the # before an optional one to set it.\n"
         "kind: ONE\n"
+        "\n"
+        "# Which one.\n"
         "choice:  # one of A, B\n"
         "count:  # an integer from 0\n"
         "plain:  # an integer\n"
+        "\n"
+        "# Where the sample is kept, which a description long enough to need two"
+        " lines\n"
+        "# says.\n"
         "# address:  # optional: text\n"
         "inner:\n"
+        "  # How many.\n"
         "  count:  # an integer from 1\n"
         "# parts:  # optional: a list of: Inner\n"
         "# flag:  # optional: true or false\n"

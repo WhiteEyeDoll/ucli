@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Client library](client.md)
 
-> **Status: implemented.** A `create` template does not yet carry a line from the API reference for each field ([to do](../../TODO.md#the-command-line-tool)).
+> **Status: implemented.**
 
 What the proof of concept got wrong, and this design answers: its interactive prompts were patched together one field at a time, driving it without them took long command lines, and everything came from environment variables, with no configuration file.
 
@@ -64,7 +64,7 @@ A resource is read from and written to files as the API shapes it, in YAML or JS
 - **From a file.** `create -f network.yaml`, or `-f -` for standard input.
 - **In the editor.** `edit NETWORK` opens the network as YAML in `$VISUAL` or `$EDITOR`. Fields the API sets itself, such as `id` and `metadata`, are left out of the file. When the editor closes, the file is checked against the model; a mistake reopens the editor with the error at the top, and an unchanged or emptied file cancels.
 - **Field by field.** `edit NETWORK --set enabled=false --set vlanId=30` changes the named fields and nothing else, without an editor. A value is read as YAML, so `true`, `30`, and `[a, b]` have their types, and `null` removes a field; a dotted name, such as `dhcpGuarding.trustedDhcpServerIpAddresses`, reaches into a mapping. A file and `--set` together are refused.
-- **Interactively.** `create` without `-f`, at a terminal, asks only the choices that decide the resource's shape, such as a network's management type, then opens the editor on a template of that shape: the fields to fill in, optional ones commented out, each with what it takes, such as `an integer from 1 to 4009`.
+- **Interactively.** `create` without `-f`, at a terminal, asks only the choices that decide the resource's shape, such as a network's management type, then opens the editor on a template of that shape: the fields to fill in, optional ones commented out, each with a line from the API reference above it and what it takes beside it, such as `an integer from 1 to 4009`.
 - **Round trip.** `get -o yaml` prints the same shape `create -f` and `edit -f` read, and those ignore the fields the API sets itself, so a network can be copied or kept in version control.
 
 An update replaces the whole resource ([why](client.md#models)), so every way of editing starts from what the console holds now. An edit that changes nothing sends nothing: from a file or `--set` it says so and succeeds; in the editor it cancels.

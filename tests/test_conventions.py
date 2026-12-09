@@ -1,11 +1,13 @@
 """What ruff cannot check of the conventions on models
-(docs/conventions.md#pydantic): every model subclasses a shared base, and
-only the bases configure pydantic."""
+(docs/conventions.md#pydantic): every model subclasses a shared base, only
+the bases configure pydantic, and every field a write model sends says what
+it is."""
 
 import ast
 import importlib
 import inspect
 from pathlib import Path
+from typing import Literal, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -17,16 +19,40 @@ PACKAGE = Path(ucli.__file__).parent
 BASES = (Record, Payload, WriteModel)
 
 
-def test_every_model_subclasses_a_shared_base() -> None:
-    models = [
+def _models() -> list[type[BaseModel]]:
+    return [
         member
         for module in map(importlib.import_module, ucli_modules())
         for _, member in inspect.getmembers(module, inspect.isclass)
         if member.__module__ == module.__name__ and issubclass(member, BaseModel)
     ]
 
+
+def test_every_model_subclasses_a_shared_base() -> None:
+    models = _models()
+
     assert models
     assert [model for model in models if not issubclass(model, BASES)] == []
+
+
+def test_every_field_a_write_model_sends_is_described() -> None:
+    # A field fixed to one value, such as a network's management type, says
+    # nothing a create's template does not show already. A network's details
+    # combine a write model's fields with what the console keeps, and are
+    # never a template.
+    undescribed = [
+        f"{model.__name__}.{name}"
+        for model in _models()
+        if issubclass(model, WriteModel) and not issubclass(model, Payload)
+        for name, field in model.model_fields.items()
+        if not field.description
+        and not (
+            get_origin(field.annotation) is Literal
+            and len(get_args(field.annotation)) == 1
+        )
+    ]
+
+    assert undescribed == []
 
 
 def _configuration(path: Path) -> list[str]:

@@ -1,7 +1,9 @@
 """The file ``create`` opens the editor on: a write model's fields as YAML,
-the required ones to fill in, the optional ones commented out, each with
-what it takes, read from the model's JSON schema."""
+the required ones to fill in, the optional ones commented out, each with its
+description above it and what it takes beside it, read from the model's JSON
+schema."""
 
+import textwrap
 from collections.abc import Iterator, Mapping
 from typing import Any
 
@@ -11,6 +13,7 @@ from pydantic import BaseModel
 type Schema = Mapping[str, Any]
 
 _FORMATS = {"ipv4": "IPv4 address", "ipv6": "IPv6 address", "uuid": "ID"}
+_WIDTH = 79
 
 
 def template(model: type[BaseModel]) -> str:
@@ -35,6 +38,7 @@ def _fields(schema: Schema, definitions: Schema, *, indent: str) -> Iterator[str
         key=lambda item: "const" not in _resolved(item[1], definitions),
     )
     for name, given in ordered:
+        yield from _description(given, indent=indent)
         field = _resolved(given, definitions)
         const = field.get("const")
         if const is not None:
@@ -46,6 +50,17 @@ def _fields(schema: Schema, definitions: Schema, *, indent: str) -> Iterator[str
             yield f"{indent}{name}:  # {_kind(field, definitions)}"
         else:
             yield f"{indent}# {name}:  # optional: {_kind(field, definitions)}"
+
+
+def _description(schema: Schema, *, indent: str) -> Iterator[str]:
+    """A field's description, from its docstring, as comment lines; at the
+    top, after a blank line, to set the fields apart."""
+    description = schema.get("description")
+    if isinstance(description, str):
+        if not indent:
+            yield ""
+        for line in textwrap.wrap(description, width=_WIDTH - len(indent) - 2):
+            yield f"{indent}# {line}"
 
 
 def _resolved(schema: Schema, definitions: Schema) -> Schema:

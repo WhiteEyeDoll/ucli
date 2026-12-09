@@ -25,8 +25,10 @@ from pydantic.alias_generators import to_camel
 
 # Payloads and write models share one configuration, so a part of a resource
 # that is both read and written, such as a network's IPv4 configuration, is
-# one model.
+# one model. A field's docstring is its description, which a create's
+# template shows.
 _WIRE = ConfigDict(
+    use_attribute_docstrings=True,
     alias_generator=to_camel,
     validate_by_alias=True,
     validate_by_name=True,
