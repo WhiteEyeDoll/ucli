@@ -1,0 +1,8 @@
+exit code: 0
+--- stdout ---
+--- stderr ---
+The network 'iot' (00000000-0000-4000-8000-000000000101) will be deleted.
+These refer to it:
+TYPE    COUNT  IDS
+CLIENT  2
+Deleted the network 'iot'.

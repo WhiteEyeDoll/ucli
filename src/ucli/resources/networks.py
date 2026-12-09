@@ -268,12 +268,19 @@ class _Read(Payload):
     """Whether this is the site's default network."""
 
 
+KEPT_BY_CONSOLE = frozenset(
+    field.alias or name for name, field in _Read.model_fields.items()
+)
+"""The wire names of what a network's details hold that the console keeps
+itself and a write never sends, which a file read for a write ignores."""
+
+
 def _project[W: WriteModel](network: BaseModel, write: type[W]) -> W:
     # Every field a write model has, a network of the same type has too.
     return write(**{name: getattr(network, name) for name in write.model_fields})
 
 
-class GatewayNetwork(_Read, _Gatewayed):
+class GatewayNetwork(_Gatewayed, _Read):
     management: Literal["GATEWAY"]
     mdns_forwarding_enabled: bool
 
@@ -282,7 +289,7 @@ class GatewayNetwork(_Read, _Gatewayed):
         return _project(self, GatewayNetworkWrite)
 
 
-class SwitchNetwork(_Read, _Switched):
+class SwitchNetwork(_Switched, _Read):
     management: Literal["SWITCH"]
 
     def as_write(self) -> SwitchNetworkWrite:
@@ -290,7 +297,7 @@ class SwitchNetwork(_Read, _Switched):
         return _project(self, SwitchNetworkWrite)
 
 
-class UnmanagedNetwork(_Read, _Common):
+class UnmanagedNetwork(_Common, _Read):
     management: Literal["UNMANAGED"]
 
     def as_write(self) -> UnmanagedNetworkWrite:

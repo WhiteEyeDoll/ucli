@@ -21,7 +21,7 @@ from typing import Annotated, Literal
 from pydantic import Field, PositiveFloat, ValidationError
 
 from ucli.errors import ConfigurationError
-from ucli.models import ReadOnlyMap, Record, empty_map
+from ucli.models import ReadOnlyMap, Record, empty_map, problems
 from ucli.profiles.files import dump_yaml, parse_yaml, read_text, write_private
 
 CONFIG_FILENAME = "config.yaml"
@@ -91,9 +91,4 @@ def _problem(error: ValueError | TypeError) -> str:
     """What is wrong in a configuration file, without the values it holds."""
     if not isinstance(error, ValidationError):
         return str(error)
-    problems = [
-        f"{'.'.join(str(part) for part in problem['loc']) or 'the file'}: "
-        f"{problem['msg']}"
-        for problem in error.errors(include_input=False, include_url=False)
-    ]
-    return "; ".join(problems) + "."
+    return "; ".join(problems(error, whole="the file", explained=True, most=10)) + "."

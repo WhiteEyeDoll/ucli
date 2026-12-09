@@ -1,0 +1,10 @@
+exit code: 0
+--- stdout ---
+management       UNMANAGED
+id               00000000-0000-4000-8000-000000000101
+metadata.origin  USER_DEFINED
+default          false
+name             iot
+enabled          true
+vlanId           30
+--- stderr ---

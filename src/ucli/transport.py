@@ -25,7 +25,7 @@ from ucli.errors import (
     TransportError,
     UcliError,
 )
-from ucli.models import Payload, Record, WriteModel
+from ucli.models import Payload, Record, WriteModel, problems
 
 API_PATH = "/proxy/network/integration/v1/"
 PAGE_SIZE = 200
@@ -413,21 +413,10 @@ def _parse[T](parsed: TypeAdapter[T], content: bytes) -> T:
     try:
         return parsed.validate_json(content, extra="allow")
     except ValidationError as error:
-        problems = [
-            f"{_location(problem['loc'])} ({problem['type']})"
-            for problem in error.errors(include_url=False, include_input=False)
-        ]
-        shown = ", ".join(problems[:_SHOWN_PROBLEMS])
-        if len(problems) > _SHOWN_PROBLEMS:
-            shown += f", and {len(problems) - _SHOWN_PROBLEMS} more"
+        shown = ", ".join(
+            problems(error, whole="the response", explained=False, most=_SHOWN_PROBLEMS)
+        )
         # The validation error's text may quote the response.
         raise ResponseError(
             f"The console's response could not be read: {shown}."
         ) from None
-
-
-def _location(location: tuple[int | str, ...]) -> str:
-    path = ""
-    for part in location:
-        path += f"[{part}]" if isinstance(part, int) else f".{part}"
-    return path.removeprefix(".") or "the response"

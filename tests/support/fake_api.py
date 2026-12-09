@@ -9,7 +9,7 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from fnmatch import fnmatchcase
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 
@@ -19,6 +19,8 @@ API_KEY = "test-api-key"
 URL = "https://console.invalid"
 PREFIX = "/proxy/network/integration/v1/"
 SITE_ID = UUID("00000000-0000-4000-8000-0000000000a1")
+NETWORK_IDS = UUID("00000000-0000-4000-8000-000000000100").int
+"""Networks the fake creates are numbered from here: ...0101, ...0102."""
 
 type Wire = dict[str, object]
 
@@ -60,13 +62,16 @@ class FakeApi:
         }
         self.references: dict[str, Wire] = {}
         self.requests: list[httpx.Request] = []
+        self.created = 0
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
 
     def add_network(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
-        network_id = str(uuid4())
+        # Numbered, not random, so what a command shows stays the same.
+        self.created += 1
+        network_id = str(UUID(int=NETWORK_IDS + self.created))
         self.networks[str(site_id)][network_id] = {
             "id": network_id,
             "metadata": {"origin": "USER_DEFINED"},

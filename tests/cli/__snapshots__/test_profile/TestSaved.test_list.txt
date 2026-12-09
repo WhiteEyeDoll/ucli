@@ -1,0 +1,5 @@
+exit code: 0
+--- stdout ---
+NAME  DEFAULT  URL                      SITE
+home  *        https://console.invalid  default
+--- stderr ---

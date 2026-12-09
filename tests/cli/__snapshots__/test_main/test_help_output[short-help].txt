@@ -6,6 +6,12 @@ exit code: 0
  Manage a UniFi Network application through its API.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --profile             -p      NAME    The profile to use; else UCLI_PROFILE, │
+│                                       or the default.                        │
+│ --site                        SITE    The site, by name or ID; else the      │
+│                                       profile's, or default.                 │
+│ --output              -o      FORMAT  table for people, or json or yaml for  │
+│                                       scripts.                               │
 │ --version                     <bool>  Show the version and exit.             │
 │ --install-completion          <bool>  Install completion for the current     │
 │                                       shell.                                 │
@@ -13,5 +19,10 @@ exit code: 0
 │                                       to copy it or customize the            │
 │                                       installation.                          │
 │ --help                -h      <bool>  Show this message and exit.            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────╮
+│ profile   Save consoles as profiles, and check them.                         │
+│ sites     The console's sites.                                               │
+│ networks  A site's networks.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

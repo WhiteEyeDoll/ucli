@@ -87,15 +87,33 @@ class Profiles:
             )
         return profile
 
-    def add(self, name: str, profile: NewProfile) -> None:
-        """Save ``profile`` as ``name``, its API key apart; the first profile
-        saved becomes the default."""
+    def check_new(self, name: str) -> None:
+        """Refuse ``name`` for a new profile: a name that is taken, or that
+        could not name the profile's files."""
         config = self.config()
         if name in config.profiles:
             raise ConfigurationError(
                 f"A profile is already named '{name}'; remove it first.",
                 code="profile_exists",
             )
+        _updated(config, default=name, profiles=config.profiles)
+
+    def chosen(self, name: str | None, environment: Mapping[str, str]) -> str:
+        """The saved profile a command uses: ``name``, else ``UCLI_PROFILE``,
+        else the default, else the only one saved."""
+        return name or environment.get(ENVIRONMENT_PROFILE) or _default(self.config())
+
+    def certificate(self, profile: SavedProfile) -> str | None:
+        """The PEM certificate ``profile``'s user accepted, if any."""
+        if profile.certificate is None:
+            return None
+        return _certificate(self.directory / profile.certificate)
+
+    def add(self, name: str, profile: NewProfile) -> None:
+        """Save ``profile`` as ``name``, its API key apart; the first profile
+        saved becomes the default."""
+        config = self.config()
+        self.check_new(name)
         certificate = None if profile.certificate is None else _certificate_path(name)
         saved = SavedProfile(
             url=profile.url,
@@ -163,25 +181,20 @@ class Profiles:
                 f"{' and '.join(stray)} stand in for a profile only with "
                 f"{ENVIRONMENT_URL}."
             )
-        config = self.config()
-        chosen = chosen or _default(config)
+        chosen = self.chosen(name, environment)
         profile = self.get(chosen)
+        certificate = self.certificate(profile)
         return Connection(
             profile=chosen,
             url=profile.url,
-            api_key=self._api_keys(config).get(chosen),
-            tls=self._tls(profile.certificate),
+            api_key=self._api_keys(self.config()).get(chosen),
+            tls="verify" if certificate is None else Trust(certificate=certificate),
             timeout=profile.timeout or DEFAULT_TIMEOUT,
             site=site or profile.site,
         )
 
     def _api_keys(self, config: Config) -> ApiKeys:
         return ApiKeys(self.directory, store=config.credentials, keyring=self._keyring)
-
-    def _tls(self, certificate: str | None) -> Tls:
-        if certificate is None:
-            return "verify"
-        return Trust(certificate=_certificate(self.directory / certificate))
 
 
 def _updated(

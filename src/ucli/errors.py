@@ -79,6 +79,13 @@ class ConfigurationError(UcliError):
     code = "invalid_configuration"
 
 
+class InputError(UcliError):
+    """What a person gave a front end cannot be used: a file, an option's
+    value, or an answer; or a change nobody was there to confirm."""
+
+    code = "invalid_input"
+
+
 class ResponseError(UcliError):
     """The console answered with something ucli cannot read."""
 

@@ -1,0 +1,6 @@
+exit code: 0
+--- stdout ---
+NAME    MANAGEMENT  VLAN  ENABLED  DEFAULT  ID
+iot     UNMANAGED   30    true              00000000-0000-4000-8000-000000000101
+guests  UNMANAGED   40    false             00000000-0000-4000-8000-000000000102
+--- stderr ---

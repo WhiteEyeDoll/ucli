@@ -12,6 +12,22 @@ from pathlib import Path
 
 from ucli.models import Record
 
+CONSOLE_CERTIFICATE = """\
+-----BEGIN CERTIFICATE-----
+MIIBYzCCAQigAwIBAgIUXZS+WZQK339pULKzUqTDYOIn/jQwCgYIKoZIzj0EAwIw
+FjEUMBIGA1UEAwwLdW5pZmkubG9jYWwwIBcNMjYxMjA5MTczOTI1WhgPMjEyNjEx
+MTUxNzM5MjVaMBYxFDASBgNVBAMMC3VuaWZpLmxvY2FsMFkwEwYHKoZIzj0CAQYI
+KoZIzj0DAQcDQgAEz6EHTJFd1b2P5rklBTexBDYvliWU544417LLkkQMd/6nZh8Y
+bvNzDJMf9T1NjdKlXYutFy2AJ2lfzmDkril4daMyMDAwHQYDVR0OBBYEFA12kk/U
+cWlqKYSeqOJcbhlEcYvOMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAw
+RgIhAMBnEwLgfC2h8TGKO3JaLx18cpw3tf3rCgXFTgrGszxNAiEA22oSN7AQ+FHy
+oNqiyPP9Y7d1zJX1EwKMb5GqNKsU3J0=
+-----END CERTIFICATE-----
+"""
+"""A console's self-signed certificate for ``unifi.local``, made once with
+``openssl req -x509`` and valid until 2126, so its fingerprint stays the
+same; its key was thrown away."""
+
 
 class Certificate(Record):
     """A self-signed certificate for ``unifi.local``, as a console has, and

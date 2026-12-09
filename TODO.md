@@ -7,7 +7,7 @@ The proof of concept is reference material, not a base: take its findings and id
 1. [A disposable test server](#a-disposable-test-server-unifi-os-server), as a spike. Done.
 2. [Design documents](#design-documents), reviewed before the code they describe. Done.
 3. [The client library](#the-client-library). Done.
-4. [The command-line tool](#the-command-line-tool).
+4. [The command-line tool](#the-command-line-tool). Done but for one item.
 5. [A live suite](#a-live-suite) against the test server.
 
 ## A disposable test server: UniFi OS Server
@@ -37,9 +37,9 @@ TLS handshakes are tested against a local server with a self-signed certificate 
 
 ## The command-line tool
 
-Profiles are done: `ucli.profiles` keeps the configuration file, API keys in the keyring or a private file, and accepted certificates, and resolves a profile or the `UCLI_*` variables into a connection.
+Done, as [designed](docs/design/cli.md): profiles with keyring credentials and accepted certificates, `sites list`, and `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, with the editor, files, `--set`, confirmation, and completion of names. Tested through Typer's test runner against the fake console, a scripted terminal, and an in-memory keyring.
 
-Still to do, as [designed](docs/design/cli.md): the `profile` commands, with accepting a certificate, `sites list`, and `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, with the editor, files, `--set`, and confirmation.
+Still to do: a line from the API reference for each field of a `create` template. The models carry no descriptions yet; once they do, the template shows them.
 
 ## A live suite
 

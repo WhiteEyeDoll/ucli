@@ -18,6 +18,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    ValidationError,
     WrapSerializer,
 )
 from pydantic.alias_generators import to_camel
@@ -97,6 +98,33 @@ type VlanId = Annotated[int, Field(ge=1, le=4009)]
 
 type ResourceId = UUID
 """The ID the API gives a resource."""
+
+
+def problems(
+    error: ValidationError, *, whole: str, explained: bool, most: int
+) -> tuple[str, ...]:
+    """Where ``error`` failed, as paths such as ``ipv4Configuration.vlanId``
+    or ``data[3].id``, ``whole`` for the value itself: each with pydantic's
+    message when ``explained``, else with its type alone, since a message
+    may quote part of the value. At most ``most``, then a count of the rest.
+    """
+    found = error.errors(include_url=False, include_input=False)
+    shown = [
+        f"{_location(problem['loc']) or whole}: {problem['msg']}"
+        if explained
+        else f"{_location(problem['loc']) or whole} ({problem['type']})"
+        for problem in found[:most]
+    ]
+    if len(found) > most:
+        shown.append(f"and {len(found) - most} more")
+    return tuple(shown)
+
+
+def _location(location: tuple[int | str, ...]) -> str:
+    path = ""
+    for part in location:
+        path += f"[{part}]" if isinstance(part, int) else f".{part}"
+    return path.removeprefix(".")
 
 
 def _read_only[K, V](value: Mapping[K, V]) -> Mapping[K, V]:

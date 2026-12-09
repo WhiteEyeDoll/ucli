@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Client library](client.md)
 
-> **Status: decided, not yet implemented** beyond `ucli --version`.
+> **Status: implemented.** A `create` template does not yet carry a line from the API reference for each field ([to do](../../TODO.md#the-command-line-tool)).
 
 What the proof of concept got wrong, and this design answers: its interactive prompts were patched together one field at a time, driving it without them took long command lines, and everything came from environment variables, with no configuration file.
 
@@ -14,15 +14,15 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 
 | Command | Does |
 | ------- | ---- |
-| `ucli profile add NAME` | Saves a console as a profile: its address, API key, certificate, and default site |
+| `ucli profile add NAME [--url URL] [--api-key-stdin] [--fingerprint SHA256] [--site SITE] [--timeout SECONDS]` | Saves a console as a profile: its address, API key, certificate, and default site |
 | `ucli profile list`, `show [NAME]`, `remove NAME`, `default NAME` | Manage the saved profiles |
 | `ucli profile check [NAME]` | Connects, and reports the Network application's version and the sites the key can see |
 | `ucli sites list` | Lists the console's sites |
 | `ucli networks list [--filter EXPR] [--limit N]` | Lists a site's networks |
 | `ucli networks get NETWORK` | Shows one network in full |
-| `ucli networks create [-f FILE]` | Creates a network from a file, or interactively |
-| `ucli networks edit NETWORK [-f FILE] [--set FIELD=VALUE ...]` | Changes a network in the editor, from a file, or field by field |
-| `ucli networks delete NETWORK` | Deletes a network |
+| `ucli networks create [-f FILE] [--yes]` | Creates a network from a file, or interactively |
+| `ucli networks edit NETWORK [-f FILE \| --set FIELD=VALUE ...] [--yes]` | Changes a network in the editor, from a file, or field by field |
+| `ucli networks delete NETWORK [--yes]` | Deletes a network |
 | `ucli networks references NETWORK` | Shows what refers to a network, such as WiFi broadcasts |
 
 Every resource added later follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
@@ -31,7 +31,7 @@ Each command parses its options, then runs what it asks of the [asynchronous lib
 
 ### Referring to resources
 
-`NETWORK` and `SITE` take an ID or a name, which the library's [`find`](client.md#using-it) resolves: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+`NETWORK` and `SITE` take an ID or a name: what reads as a UUID is an ID, and anything else a name, which the library's [`find`](client.md#using-it) resolves: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
 
 ### Shell completion
 
@@ -51,7 +51,7 @@ profiles:
     timeout: 10
 ```
 
-- **`profile add`** asks for what is missing: the address, then the API key, hidden as it is typed. It connects, shows the certificate's SHA-256 fingerprint and asks whether to trust it, the way SSH asks about a new host, and saves the accepted certificate beside the configuration. `--fingerprint SHA256` accepts the certificate without asking if, and only if, its fingerprint matches, for unattended setup. It then lists the sites the key can see, to choose the default, and checks the key with one read. Each value can be given as an option instead, and the key on standard input (`--api-key-stdin`), so a script can add a profile without prompts.
+- **`profile add`** asks for what is missing: the address, then the API key, hidden as it is typed. It connects, shows the certificate's SHA-256 fingerprint and asks whether to trust it, the way SSH asks about a new host, and saves the accepted certificate beside the configuration. `--fingerprint SHA256` accepts the certificate without asking if, and only if, its fingerprint matches, for unattended setup. A certificate the system's own certificates verify is not asked about or saved. It then lists the sites the key can see, which checks the key: one site is the default; of several, the user chooses, or, with nobody to ask, none is saved and `default` is used. Each value can be given as an option instead, and the key on standard input (`--api-key-stdin`), so a script can add a profile without prompts. Nothing is saved until all of this succeeds.
 - **API keys** go in the system keyring, under the service `ucli` and the profile's name. Only a keyring that encrypts what it keeps counts: macOS Keychain, Secret Service, or KWallet. Where there is none, such as in a container, `credentials: file` in the configuration keeps them in `credentials.yaml` beside it instead, under `api_keys`, readable by the user alone.
 - **Files** are written privately and atomically, and refused when another user than its owner or root owns them, or when anyone else can change them; `credentials.yaml` also when anyone else can read it.
 - **Choosing a profile.** `--profile`, else `UCLI_PROFILE`, else the default, else the only profile saved. The first profile added becomes the default.
@@ -63,11 +63,11 @@ A resource is read from and written to files as the API shapes it, in YAML or JS
 
 - **From a file.** `create -f network.yaml`, or `-f -` for standard input.
 - **In the editor.** `edit NETWORK` opens the network as YAML in `$VISUAL` or `$EDITOR`. Fields the API sets itself, such as `id` and `metadata`, are left out of the file. When the editor closes, the file is checked against the model; a mistake reopens the editor with the error at the top, and an unchanged or emptied file cancels.
-- **Field by field.** `edit NETWORK --set enabled=false --set vlanId=30` changes the named fields and nothing else, without an editor. A value is read as YAML, so `true`, `30`, and `[a, b]` have their types.
-- **Interactively.** `create` without `-f`, at a terminal, asks only the choices that decide the resource's shape, such as a network's management type, then opens the editor on a template of that shape: required fields first, optional ones commented out, each with a line from the API reference.
+- **Field by field.** `edit NETWORK --set enabled=false --set vlanId=30` changes the named fields and nothing else, without an editor. A value is read as YAML, so `true`, `30`, and `[a, b]` have their types, and `null` removes a field; a dotted name, such as `dhcpGuarding.trustedDhcpServerIpAddresses`, reaches into a mapping. A file and `--set` together are refused.
+- **Interactively.** `create` without `-f`, at a terminal, asks only the choices that decide the resource's shape, such as a network's management type, then opens the editor on a template of that shape: the fields to fill in, optional ones commented out, each with what it takes, such as `an integer from 1 to 4009`.
 - **Round trip.** `get -o yaml` prints the same shape `create -f` and `edit -f` read, and those ignore the fields the API sets itself, so a network can be copied or kept in version control.
 
-An update replaces the whole resource ([why](client.md#models)), so every way of editing starts from what the console holds now.
+An update replaces the whole resource ([why](client.md#models)), so every way of editing starts from what the console holds now. An edit that changes nothing sends nothing: from a file or `--set` it says so and succeeds; in the editor it cancels.
 
 ## Confirmation
 
@@ -82,7 +82,7 @@ Nothing that changes a network is sent without confirmation:
 - **`table`**, the default wherever the output goes, so a command prints the same thing at a terminal and in a pipe: chosen columns for people. Its layout is not a contract.
 - **`json`** and **`yaml`**: the API's shapes, a list as a list, for scripts and files. These are contracts.
 
-A setting in the configuration can change the default. Errors go to standard error in table output; in JSON and YAML output, an error is a document `{"error": {"code": ..., "message": ...}}` on standard output, so a script reads one stream.
+`output: json` or `output: yaml` in the configuration changes the default. Errors go to standard error in table output, as `error[CODE]: MESSAGE`; in JSON and YAML output, an error is a document `{"error": {"code": ..., "message": ...}}` on standard output, so a script reads one stream. Prompts, what a change will do, and what was done, such as `Deleted the network 'iot'.`, go to standard error, so standard output holds only results.
 
 ## Errors and exit statuses
 
@@ -90,7 +90,7 @@ A setting in the configuration can change the default. Errors go to standard err
 | :---------: | ------- |
 | `0` | Done |
 | `1` | The console or the connection failed, or the user cancelled |
-| `2` | The command, its options, its input, or the configuration is wrong |
+| `2` | The command, its options, its input, or the configuration is wrong; a name that matches more than one resource; a filter that cannot be used; a change nobody is there to confirm |
 | `130` | Interrupted |
 
 Each error has a short code, such as `not_found`, `authentication_failed`, `confirmation_required`, or `invalid_input`; when the console gave its own, such as `api.network.validation.gateway-not-found-on-site`, it is shown too. When the outcome of a change is unknown, the message says so and how to check. Messages never hold the API key, a request body, or a traceback.

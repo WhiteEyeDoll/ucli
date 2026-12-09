@@ -153,4 +153,4 @@ Run it:
 podman run --rm -it ucli --help
 ```
 
-No image is published; CI builds it to check that it still builds and starts without a network. The [development container](../.devcontainer/devcontainer.json) is a separate image with the tools for working on the checkout.
+A container has no system keyring, so add `credentials: file` to the configuration it mounts, or give `UCLI_URL` and `UCLI_API_KEY` instead of a profile. No image is published; CI builds it to check that it still builds and starts without a network. The [development container](../.devcontainer/devcontainer.json) is a separate image with the tools for working on the checkout.

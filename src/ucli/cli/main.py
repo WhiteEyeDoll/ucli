@@ -6,7 +6,13 @@ from typing import Annotated
 
 import typer
 
+from ucli.cli.commands import networks, profile, sites
+from ucli.cli.completion import complete_profiles, complete_sites
+from ucli.cli.failures import UcliGroup
+from ucli.cli.invocation import Invocation
 from ucli.cli.release import describe
+from ucli.cli.runtime import Runtime
+from ucli.profiles.config import OutputFormat
 
 
 def _show_version(value: bool) -> None:
@@ -22,15 +28,47 @@ def _show_version(value: bool) -> None:
 
 
 app = typer.Typer(
+    cls=UcliGroup,
     no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
     pretty_exceptions_enable=False,
 )
+app.add_typer(profile.app, name="profile")
+app.add_typer(sites.app, name="sites")
+app.add_typer(networks.app, name="networks")
 
 
 @app.callback()
 def main(
+    context: typer.Context,
     *,
+    profile_name: Annotated[
+        str | None,
+        typer.Option(
+            "--profile",
+            "-p",
+            metavar="NAME",
+            help="The profile to use; else UCLI_PROFILE, or the default.",
+            autocompletion=complete_profiles,
+        ),
+    ] = None,
+    site: Annotated[
+        str | None,
+        typer.Option(
+            metavar="SITE",
+            help="The site, by name or ID; else the profile's, or default.",
+            autocompletion=complete_sites,
+        ),
+    ] = None,
+    output: Annotated[
+        OutputFormat | None,
+        typer.Option(
+            "--output",
+            "-o",
+            metavar="FORMAT",
+            help="table for people, or json or yaml for scripts.",
+        ),
+    ] = None,
     _version: Annotated[
         bool,
         typer.Option(
@@ -42,3 +80,7 @@ def main(
     ] = False,
 ) -> None:
     """Manage a UniFi Network application through its API."""
+    # A test passes its own runtime in Typer's obj.
+    given = context.obj
+    runtime = given if isinstance(given, Runtime) else Runtime.system()
+    context.obj = Invocation(runtime, profile=profile_name, site=site, output=output)

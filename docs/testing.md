@@ -42,7 +42,7 @@ Select tests by directory or name; there are no `unit` or `integration` markers.
 
 | Path | What it tests |
 | ---- | ------------- |
-| `tests/cli/` | The command-line front end, through Typer's test runner |
+| `tests/cli/` | The command-line front end, through Typer's test runner, against the fake API, a scripted terminal, and an in-memory keyring |
 | `tests/profiles/` | Profiles: the configuration and credential files, the keyring, and choosing a connection |
 | `tests/resources/` | Each API resource's models and operations, against the fake API |
 | `tests/scripts/` | The release and install checks in `scripts/` |
@@ -56,6 +56,8 @@ Select tests by directory or name; there are no `unit` or `integration` markers.
 | `tests/test_harness.py` | The suite's own isolation guarantees |
 
 Test modules never import each other; shared code lives in `tests/support/`.
+
+The CLI's tests pass their own `Runtime` in Typer's `obj` (`tests/cli/conftest.py`): the scripted terminal in [`tests/support/terminal.py`](../tests/support/terminal.py) answers prompts, confirmations, and the editor, and records what was asked, and the fake API stands in for the console.
 
 The library's tests never open a connection: the fake API in [`tests/support/fake_api.py`](../tests/support/fake_api.py) answers through httpx's `MockTransport`, as a console would, with pages, filters, and the API's error bodies; the `client` fixture is a `Client` of it. What only a real server can show belongs to the live suite.
 

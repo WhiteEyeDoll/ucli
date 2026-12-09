@@ -36,7 +36,8 @@ dependencies = [
     # The configuration file, YAML output, and the files the editor and -f read.
     "pyyaml>=6.0.1",
     # The help snapshots hold the option rendering 0.29.0 introduced; capped
-    # below the first release not checked, since help output is a contract.
+    # below the first release not checked, since help output is a contract and
+    # ucli.cli.failures imports the private copy of Click Typer ships.
     "typer>=0.29.0,<0.30",
 ]
 
@@ -162,7 +163,7 @@ ignore = [
 "tests/**" = ["S101", "PLR2004", "S105", "S603", "S607"]
 # Pytest passes fixtures and parameters as arguments, so test modules skip
 # both argument limits.
-"tests/**/test_*.py" = ["PLR0913", "PLR0917"]
+"tests/**/{test_*,conftest}.py" = ["PLR0913", "PLR0917"]
 # The release and install scripts run fixed commands.
 "scripts/**" = ["S603", "S607"]
 

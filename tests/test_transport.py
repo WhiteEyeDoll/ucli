@@ -6,12 +6,12 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import Literal
 
-import certifi
 import httpx
 import pytest
 from pydantic import SecretStr, TypeAdapter
 
 from tests.support.fake_api import API_KEY, URL, error_body
+from tests.support.tls import CONSOLE_CERTIFICATE
 from ucli.errors import (
     ApiError,
     AuthenticationError,
@@ -477,20 +477,12 @@ async def test_a_list_whose_total_does_not_add_up_is_refused(
     assert raised.value.code == "list_changed"
 
 
-def a_certificate() -> str:
-    """A real CA certificate in PEM, from the bundle httpx depends on."""
-    bundle = certifi.contents()
-    end = "-----END CERTIFICATE-----"
-    start = bundle.index("-----BEGIN CERTIFICATE-----")
-    return bundle[start : bundle.index(end) + len(end)]
-
-
 @pytest.mark.parametrize(
     ("tls", "hostname", "mode"),
     [
         ("verify", True, ssl.CERT_REQUIRED),
         ("insecure", False, ssl.CERT_NONE),
-        (Trust(certificate=a_certificate()), False, ssl.CERT_REQUIRED),
+        (Trust(certificate=CONSOLE_CERTIFICATE), False, ssl.CERT_REQUIRED),
     ],
     ids=["verify", "insecure", "trust"],
 )
@@ -503,7 +495,7 @@ def test_tls_checks_what_the_mode_says(
 
 
 def test_a_trusted_certificate_is_the_only_trust_anchor() -> None:
-    context = tls_context(Trust(certificate=a_certificate()))
+    context = tls_context(Trust(certificate=CONSOLE_CERTIFICATE))
 
     assert len(context.get_ca_certs()) == 1
     assert context.verify_flags & ssl.VERIFY_X509_PARTIAL_CHAIN

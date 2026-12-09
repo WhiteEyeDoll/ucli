@@ -55,7 +55,7 @@ Each package does its own job and only that; the [architecture](design/architect
 - **Profiles** own the configuration and credential files and building a client from a profile. They prompt and print nothing: what only a front end can do reaches them as a callback or an argument.
 - **The CLI** owns options, prompts, the editor, confirmation, rendering, and exit statuses. It reaches the API only through the library and never repeats one of its rules.
 - **One rule, one owner.** A rule is implemented and worded in exactly one place; anything else that needs it calls the owner.
-- **The test.** Each package's tests show its responsibility without the others' internals: resource tests run against a local fake of the API, and CLI tests against fake resources. A test that needs another package's internals points to a leak.
+- **The test.** Each package's tests show its responsibility without the others' internals: resource tests run against a local fake of the API, and CLI tests against the same fake, through the library, with a scripted terminal. A second fake, of the resources, would repeat the fake API's behaviour and could drift from it. A test that needs another package's internals points to a leak.
 
 ## Resources
 

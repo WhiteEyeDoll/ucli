@@ -1,0 +1,12 @@
+exit code: 0
+--- stdout ---
+name         home
+default      true
+url          https://console.invalid
+site         default
+certificate  certificates/home.pem
+fingerprint  28:85:4A:82:DC:BE:14:B9:B7:59:F2:45:8E:99:66:19:BF:9D:D2:55:00:8A:C2:F8:15:59:B3:41:B1:17:36:2C
+timeout
+--- stderr ---
+The console's certificate is not one the system trusts, as is usual for a console.
+Its SHA-256 fingerprint is 28:85:4A:82:DC:BE:14:B9:B7:59:F2:45:8E:99:66:19:BF:9D:D2:55:00:8A:C2:F8:15:59:B3:41:B1:17:36:2C.

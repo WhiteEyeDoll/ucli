@@ -1,0 +1,9 @@
+exit code: 0
+--- stdout ---
+profile              home
+url                  https://console.invalid
+application version  11.1.61
+
+NAME     REFERENCE  ID
+Default  default    00000000-0000-4000-8000-0000000000a1
+--- stderr ---
