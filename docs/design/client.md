@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Command line](cli.md)
 
-> **Status: decided, not yet implemented.** The examples show the intended shape, not working code.
+> **Status: implemented for sites and networks.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
 
 ## The API it targets
 
@@ -13,10 +13,12 @@ A console may run an older Network application: the [test server](../../TODO.md#
 ## Using it
 
 ```python
-from ucli import Client
+from pydantic import SecretStr
+
+from ucli.client import Client
 from ucli.filters import field
 
-async with Client("https://192.0.2.1", api_key=key) as client:
+async with Client("https://192.0.2.1", api_key=SecretStr(key)) as client:
     print((await client.info()).application_version)
     site = await client.sites.find("default")
     networks = client.networks(site.id)
@@ -25,9 +27,9 @@ async with Client("https://192.0.2.1", api_key=key) as client:
     iot = await networks.find("iot")
 ```
 
-- **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own address; the client adds `/proxy/network/integration/v1/`.
+- **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own `https://` address; the client adds `/proxy/network/integration/v1/`. The API key is a `SecretStr`, so it never shows in a `repr`.
 - **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
-- **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`.
+- **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`. Every list endpoint's `list` and `find` come from one base, `ucli.resources.listing.Listing`, so all of them behave alike.
 - **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Front ends use it, so a person can name a resource instead of giving its ID, and every front end applies the same rule. Sites have no get by ID in the API, so `sites.find` lists them.
 
 The library is asynchronous, built on httpx's `AsyncClient`, and has no synchronous variant. A front end that is synchronous, such as the CLI, runs an event loop for what it asks of the library.
@@ -37,7 +39,7 @@ The library is asynchronous, built on httpx's `AsyncClient`, and has no synchron
 A console usually presents a self-signed certificate, which normal verification refuses. Turning verification off would let anyone between the user and the console read the API key, so the client offers, as `tls`:
 
 - **`verify`** (the default): the system's trusted certificates and the host name, for a console with a certificate a public or private CA signed.
-- **`trust(certificate)`**: a certificate the user has accepted, usually the console's own self-signed one, as the only trust anchor. Only that certificate, or one it signed, is accepted; the host name is not checked, because consoles' self-signed certificates name `unifi.local` or similar rather than the address used.
+- **`Trust(certificate=pem)`**: a certificate the user has accepted, usually the console's own self-signed one, as the only trust anchor. Only that certificate, or one it signed, is accepted; the host name is not checked, because consoles' self-signed certificates name `unifi.local` or similar rather than the address used.
 - **`insecure`**: no verification at all, for a disposable test server on the same machine only. The CLI never offers it for a console.
 
 How a user accepts a certificate in the first place belongs to the [CLI's profiles](cli.md#profiles).
@@ -56,26 +58,30 @@ Listing and getting return different models because the API does: a network's ov
 
 Field names are snake_case in Python (`vlan_id`) and the API's camelCase on the wire and in files (`vlanId`), so a file matches the API reference.
 
-**Stricter than the specification.** An IP address is an `IPv4Address`, not a string; a VLAN ID is 1–4009, and only the default network is 1; a closed set of strings is a `Literal`. A value the server sends that breaks one of these rules fails parsing loudly, and is either a bug in the model or a quirk to record (below), never something to coerce silently.
+The transport parses every response keeping unknown fields aside at every depth, not only at the top. A part of a resource that is both read and written, such as a network's IPv4 configuration, is therefore one `WriteModel`, used in what a get returns and in what an update sends; a network's details share their fields with its write model, by management type, and add what the console keeps itself: the ID, the metadata, and whether it is the site's default. `as_write()` turns what a get returned into what an update would send to keep it unchanged.
+
+**Stricter than the specification.** An IP address is an `IPv4Address`, not a string; a VLAN ID is an integer from 1 to 4009, never a string holding one; a closed set of strings is a `Literal`. A value the server sends that breaks one of these rules fails parsing loudly, and is either a bug in the model or a quirk to record (below), never something to coerce silently.
 
 **Nothing invented.** A write model's optional field defaults to absent, and an absent field is left out of the request, so the console applies its own default. The proof of concept defaulted `mdnsForwardingEnabled` to `true`, which overrode the site's own setting; a field the API requires has no default in the model at all.
 
-**Updates replace the whole resource.** The API's updates are `PUT`s of the complete resource (only firewall policies offer `PATCH`), so a field the request leaves out is reset. Changing one field of a network is therefore get, change, put. If the get returned fields ucli does not model, because the console is newer than ucli, a put would drop them; `update` refuses a resource whose read had `unknown_fields`, naming them, rather than reset settings nobody asked to change.
+**Updates replace the whole resource.** The API's updates are `PUT`s of the complete resource (only firewall policies offer `PATCH`), so a field the request leaves out is reset. Changing one field of a network is therefore get, change, put. If the get returned fields ucli does not model, because the console is newer than ucli, a put would drop them; `update` reads the resource itself first, and refuses one that has `unknown_fields`, naming them, rather than reset settings nobody asked to change.
 
 ### Models and the specification
 
 The specification of the targeted version is kept as `spec/openapi.json`. A test compares each model's structure with it: field names, which fields are required, and the discriminator values. A model may be stricter in type than the specification, but may not differ in a name or a shape.
 
-`spec/known-differences.yaml` lists, each with its evidence, where the API's real behaviour differs from its specification, and where the specification contradicts itself. The first entries come from the proof of concept and the test server:
+`spec/known-differences.toml` lists, each with its evidence, where the API's real behaviour differs from its specification, and where the specification contradicts itself. The first entries come from the proof of concept and the test server:
 
 - `trustedDhcpServerIpAddresses` comes back with empty strings as placeholders when fewer than three servers are set, which UniFi support confirmed.
-- Error bodies carry `statusCode`, `statusName`, `timestamp`, `requestPath`, and `requestId` beside the `code` and `message` the specification describes.
+- A system-defined network's metadata has `configurable`, a boolean the specification does not list.
+
+An entry of the kind `undocumented-field` lets a model declare a field its schema lacks; the comparison test reads them.
 
 ## Pagination
 
 List endpoints take `offset` and `limit`, at most 200, and answer with a page: `offset`, `limit`, `count`, `totalCount`, and `data`. `list()` fetches pages of 200 until it has `totalCount` items, and returns them as a tuple; `list(limit=n)` stops after `n`.
 
-Pages are read one after another, so a resource added or removed while they are read can shift the offsets: an item may be missed or appear twice. `list()` drops duplicates by ID, and if the total changed between the first page and the last, it fails rather than return a list it knows may be incomplete.
+Pages are read one after another, so a resource added or removed while they are read can shift the offsets: an item may be missed or appear twice. `list()` drops duplicates by ID, and if the total changed between pages, or the items read fall short of it, it fails with the code `list_changed` rather than return a list it knows may be incomplete.
 
 ## Filtering
 
@@ -95,19 +101,19 @@ Strings are single-quoted, with a quote doubled to escape it; other values are i
 - **Parsed from text**: `parse("and(enabled.eq(true), vlanId.ge(100))")`, for what a person types; a mistake is refused with its position, before any request.
 - **Rendered** to the API's syntax in one place, which owns the quoting and escaping.
 
-Each resource declares what it can be filtered by, `NETWORK_FILTERS` for networks: each property's type and allowed functions. `list(where=...)` checks the expression against it before sending, and refuses a property or function the endpoint does not allow. A test compares these declarations with the endpoint tables in the specification. The console checks again on its side, and refuses with `api.request.invalid-filter`.
+Each resource declares what it can be filtered by, `NETWORK_FILTERS` for networks and `SITE_FILTERS` for sites: each property's type and allowed functions. `list(where=...)` checks the expression against it before sending, and refuses a property or function the endpoint does not allow. A test compares these declarations with the endpoint tables in the specification. The console checks again on its side, and refuses with `api.request.invalid-filter`.
 
 ## Errors
 
-Every error is a `UcliError` with a safe message and a short `code`. Each subclass is a way a caller handles errors:
+Every error is a `UcliError` with a safe message and a short `code`. A `Client` that cannot be built raises `UcliError` itself: an address that is not `https://` (`invalid_url`), an API key no header can carry (`invalid_api_key`), or a trusted certificate that is not one (`invalid_certificate`). Each subclass is a way a caller handles errors:
 
 | Class | When | Carries |
 | ----- | ---- | ------- |
-| `TransportError` | The console could not be reached: connection refused, name not found, TLS verification failed, timed out | `sent`: whether a request may have reached the console |
+| `TransportError` | The console could not be reached: connection refused, name not found, TLS verification failed (code `certificate_not_trusted`), timed out (`timed_out`) | `sent`: whether a request may have reached the console |
 | `ApiError` | The console answered with an error | `status`, the API's `code` and `message`, `request_id` |
 | `AuthenticationError` (an `ApiError`) | 401: the API key is missing, wrong, or revoked | |
-| `NotFoundError` (an `ApiError`) | 404: no such resource | |
-| `ResponseError` | The console answered with something ucli cannot read: not JSON, or not what the model expects | Which fields failed, never their values |
+| `NotFoundError` | 404: no such resource; or `find(name)` matched none | |
+| `ResponseError` | The console answered with something ucli cannot read: not JSON, or not what the model expects; or a list changed while it was read (`list_changed`) | Which fields failed and why, never their values |
 | `FilterError` | A filter expression that cannot be parsed, or that the resource does not allow | The position, for parsed text |
 | `AmbiguousNameError` | `find(name)` matched more than one resource | Their IDs |
 | `UnknownFieldsError` | An update of a resource whose read had fields ucli does not model | Their names |

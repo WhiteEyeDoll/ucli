@@ -1,0 +1,434 @@
+"""Networks: a site's networks, each managed by its gateway, by a switch, or
+by neither.
+
+A list shows each network's overview, a ``NetworkSummary``; a get shows its
+details, a ``Network``; a create or an update sends a ``NetworkWrite``. Each
+is a union by management type, as in the API reference
+(docs/design/client.md#models). An update replaces the whole network.
+"""
+
+from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
+
+from ucli.errors import UnknownFieldsError
+from ucli.filters import filterable
+from ucli.models import Payload, ResourceId, VlanId, WriteModel
+from ucli.resources.listing import Listing
+from ucli.resources.sites import SiteId
+from ucli.transport import Page, Transport
+
+type NetworkId = UUID
+
+_LEASE_TIME = Field(ge=0, le=31_536_000)
+
+
+class Metadata(Payload):
+    """Where a network came from."""
+
+    origin: Literal["USER_DEFINED", "SYSTEM_DEFINED", "ORCHESTRATED"]
+    # Sent, though the specification has no such field:
+    # spec/known-differences.yaml, metadata-configurable.
+    configurable: bool | None = None
+
+
+# The parts of a network below are both read and written: a get returns them
+# and an update sends them back.
+
+
+def _without_placeholders(
+    addresses: tuple[IPv4Address | Literal[""], ...],
+) -> tuple[IPv4Address, ...]:
+    return tuple(address for address in addresses if address != "")
+
+
+class DhcpGuarding(WriteModel):
+    """The DHCP servers the network trusts; others' offers are dropped."""
+
+    # The console pads the list with empty strings:
+    # spec/known-differences.yaml, trusted-dhcp-server-placeholders.
+    trusted_dhcp_server_ip_addresses: Annotated[
+        tuple[IPv4Address | Literal[""], ...], AfterValidator(_without_placeholders)
+    ]
+
+
+class AddressRange(WriteModel):
+    start: IPv4Address
+    stop: IPv4Address
+
+
+class PxeConfiguration(WriteModel):
+    server_ip_address: IPv4Address
+    filename: str = Field(min_length=1)
+
+
+class DhcpRelay(WriteModel):
+    """DHCP requests are relayed to other servers."""
+
+    mode: Literal["RELAY"]
+    dhcp_server_ip_addresses: tuple[IPv4Address, ...]
+
+
+class DhcpServer(WriteModel):
+    """The network's own DHCP server, as a switch runs it."""
+
+    mode: Literal["SERVER"]
+    ip_address_range: AddressRange
+    lease_time_seconds: int = _LEASE_TIME
+    dns_server_ip_addresses_override: tuple[IPv4Address, ...] | None = None
+    domain_name: str | None = None
+    gateway_ip_address_override: IPv4Address | None = None
+
+
+class GatewayDhcpServer(DhcpServer):
+    """The network's own DHCP server, as a gateway runs it."""
+
+    ping_conflict_detection_enabled: bool
+    ntp_server_ip_addresses: tuple[IPv4Address, ...] | None = None
+    option43_value: str | None = None
+    pxe_configuration: PxeConfiguration | None = None
+    tftp_server_address: str | None = None
+    time_offset_seconds: int | None = Field(default=None, ge=-86_400, le=86_400)
+    wins_server_ip_addresses: tuple[IPv4Address, ...] | None = None
+    wpad_url: str | None = None
+
+
+type SwitchDhcpConfiguration = Annotated[
+    DhcpServer | DhcpRelay, Field(discriminator="mode")
+]
+type GatewayDhcpConfiguration = Annotated[
+    GatewayDhcpServer | DhcpRelay, Field(discriminator="mode")
+]
+
+
+class AddressSelector(WriteModel):
+    type: Literal["IP_ADDRESS"]
+    value: IPv4Address
+
+
+class AddressRangeSelector(WriteModel):
+    type: Literal["IP_ADDRESS_RANGE"]
+    start: IPv4Address
+    stop: IPv4Address
+
+
+type IpAddressSelector = Annotated[
+    AddressSelector | AddressRangeSelector, Field(discriminator="type")
+]
+
+
+class AutoNatOutbound(WriteModel):
+    """Outbound traffic through a WAN takes the address the gateway picks."""
+
+    type: Literal["AUTO"]
+    wan_interface_id: ResourceId
+    ip_address_selection_mode: Literal["MAIN", "ALL"]
+
+
+class StaticNatOutbound(WriteModel):
+    """Outbound traffic through a WAN takes one of the given addresses."""
+
+    type: Literal["STATIC"]
+    wan_interface_id: ResourceId
+    ip_address_selectors: tuple[IpAddressSelector, ...]
+
+
+type NatOutboundConfiguration = Annotated[
+    AutoNatOutbound | StaticNatOutbound, Field(discriminator="type")
+]
+
+
+class _Ipv4Configuration(WriteModel):
+    auto_scale_enabled: bool
+    host_ip_address: IPv4Address
+    prefix_length: int = Field(ge=8, le=30)
+    additional_host_ip_subnets: tuple[IPv4Interface, ...] | None = None
+
+
+class SwitchIpv4Configuration(_Ipv4Configuration):
+    dhcp_configuration: SwitchDhcpConfiguration | None = None
+
+
+class GatewayIpv4Configuration(_Ipv4Configuration):
+    dhcp_configuration: GatewayDhcpConfiguration | None = None
+    nat_outbound_ip_address_configuration: (
+        tuple[NatOutboundConfiguration, ...] | None
+    ) = None
+
+
+class Ipv6SuffixRange(WriteModel):
+    start: IPv6Address
+    stop: IPv6Address
+
+
+class Ipv6DhcpConfiguration(WriteModel):
+    ip_address_suffix_range: Ipv6SuffixRange
+    lease_time_seconds: int = _LEASE_TIME
+
+
+class Ipv6ClientAddressAssignment(WriteModel):
+    slaac_enabled: bool
+    dhcp_configuration: Ipv6DhcpConfiguration | None = None
+
+
+class RouterAdvertisement(WriteModel):
+    priority: Literal["LOW", "MEDIUM", "HIGH"]
+
+
+class _Ipv6Configuration(WriteModel):
+    client_address_assignment: Ipv6ClientAddressAssignment
+    additional_host_ip_subnets: tuple[IPv6Interface, ...] | None = None
+    dns_server_ip_addresses_override: tuple[IPv6Address, ...] | None = None
+    router_advertisement: RouterAdvertisement | None = None
+
+
+class PrefixDelegationIpv6Configuration(_Ipv6Configuration):
+    """Addresses from a prefix a WAN delegates."""
+
+    interface_type: Literal["PREFIX_DELEGATION"]
+    prefix_delegation_wan_interface_id: ResourceId
+
+
+class StaticIpv6Configuration(_Ipv6Configuration):
+    interface_type: Literal["STATIC"]
+    host_ip_address: IPv6Address
+    prefix_length: int = Field(ge=64, le=127)
+
+
+type Ipv6Configuration = Annotated[
+    PrefixDelegationIpv6Configuration | StaticIpv6Configuration,
+    Field(discriminator="interface_type"),
+]
+
+
+# A network's own fields, by management type, as read and written.
+
+
+class _Common(WriteModel):
+    name: str = Field(min_length=1)
+    enabled: bool
+    vlan_id: VlanId
+    dhcp_guarding: DhcpGuarding | None = None
+
+
+class _Switched(_Common):
+    cellular_backup_enabled: bool
+    isolation_enabled: bool
+    device_id: ResourceId
+    ipv4_configuration: SwitchIpv4Configuration
+
+
+class _Gatewayed(_Common):
+    cellular_backup_enabled: bool
+    internet_access_enabled: bool
+    isolation_enabled: bool
+    ipv4_configuration: GatewayIpv4Configuration
+    ipv6_configuration: Ipv6Configuration | None = None
+    zone_id: ResourceId | None = None
+
+
+# What a create or an update sends.
+
+
+class GatewayNetworkWrite(_Gatewayed):
+    """A network the site's gateway manages: it routes the network and can
+    serve it DHCP."""
+
+    management: Literal["GATEWAY"] = "GATEWAY"
+    mdns_forwarding_enabled: bool | None = None
+
+
+class SwitchNetworkWrite(_Switched):
+    """A network a layer 3 switch manages."""
+
+    management: Literal["SWITCH"] = "SWITCH"
+
+
+class UnmanagedNetworkWrite(_Common):
+    """A VLAN nothing in UniFi routes."""
+
+    management: Literal["UNMANAGED"] = "UNMANAGED"
+
+
+type NetworkWrite = Annotated[
+    GatewayNetworkWrite | SwitchNetworkWrite | UnmanagedNetworkWrite,
+    Field(discriminator="management"),
+]
+
+
+# What a get returns: what was written, and what the console keeps itself.
+
+
+class _Read(Payload):
+    id: NetworkId
+    metadata: Metadata
+    default: bool
+    """Whether this is the site's default network."""
+
+
+def _project[W: WriteModel](network: BaseModel, write: type[W]) -> W:
+    # Every field a write model has, a network of the same type has too.
+    return write(**{name: getattr(network, name) for name in write.model_fields})
+
+
+class GatewayNetwork(_Read, _Gatewayed):
+    management: Literal["GATEWAY"]
+    mdns_forwarding_enabled: bool
+
+    def as_write(self) -> GatewayNetworkWrite:
+        """What an update would send to keep the network as it is."""
+        return _project(self, GatewayNetworkWrite)
+
+
+class SwitchNetwork(_Read, _Switched):
+    management: Literal["SWITCH"]
+
+    def as_write(self) -> SwitchNetworkWrite:
+        """What an update would send to keep the network as it is."""
+        return _project(self, SwitchNetworkWrite)
+
+
+class UnmanagedNetwork(_Read, _Common):
+    management: Literal["UNMANAGED"]
+
+    def as_write(self) -> UnmanagedNetworkWrite:
+        """What an update would send to keep the network as it is."""
+        return _project(self, UnmanagedNetworkWrite)
+
+
+type Network = Annotated[
+    GatewayNetwork | SwitchNetwork | UnmanagedNetwork,
+    Field(discriminator="management"),
+]
+
+
+# What a list returns.
+
+
+class _Summary(_Read):
+    name: str
+    enabled: bool
+    vlan_id: VlanId
+
+
+class GatewayNetworkSummary(_Summary):
+    management: Literal["GATEWAY"]
+    zone_id: ResourceId | None = None
+
+
+class SwitchNetworkSummary(_Summary):
+    management: Literal["SWITCH"]
+    device_id: ResourceId
+
+
+class UnmanagedNetworkSummary(_Summary):
+    management: Literal["UNMANAGED"]
+
+
+type NetworkSummary = Annotated[
+    GatewayNetworkSummary | SwitchNetworkSummary | UnmanagedNetworkSummary,
+    Field(discriminator="management"),
+]
+
+
+# What refers to a network.
+
+
+class NetworkReference(Payload):
+    reference_id: ResourceId
+
+
+class NetworkReferenceResource(Payload):
+    """The resources of one type that refer to a network."""
+
+    resource_type: Literal[
+        "CLIENT",
+        "DEVICE",
+        "STATIC_ROUTE",
+        "OSPF_ROUTE",
+        "NEXT_AI",
+        "WIFI",
+        "NAT_RULE",
+        "SD_WAN",
+        "WAN",
+    ]
+    reference_count: int = Field(ge=1)
+    references: tuple[NetworkReference, ...] | None = None
+
+
+class NetworkReferences(Payload):
+    reference_resources: tuple[NetworkReferenceResource, ...]
+
+
+_SETS = ("eq", "ne", "in", "notIn")
+
+NETWORK_FILTERS = filterable(
+    ("management", "STRING", _SETS),
+    ("id", "UUID", _SETS),
+    ("name", "STRING", (*_SETS, "like")),
+    ("enabled", "BOOLEAN", ("eq", "ne")),
+    ("vlanId", "INTEGER", (*_SETS, "gt", "ge", "lt", "le")),
+    ("deviceId", "UUID", (*_SETS, "isNull", "isNotNull")),
+    ("metadata.origin", "STRING", _SETS),
+)
+
+_PAGE = TypeAdapter(Page[NetworkSummary])
+_NETWORK = TypeAdapter(Network)
+_REFERENCES = TypeAdapter(NetworkReferences)
+
+
+class Networks(Listing[NetworkSummary]):
+    """The networks of the site ``site_id``."""
+
+    def __init__(self, transport: Transport, site_id: SiteId) -> None:
+        super().__init__(
+            transport,
+            f"sites/{site_id}/networks",
+            page=_PAGE,
+            filters=NETWORK_FILTERS,
+            noun="network",
+        )
+
+    async def get(self, network_id: NetworkId) -> Network:
+        """The network ``network_id``, in full."""
+        return await self._transport.get(f"{self._path}/{network_id}", _NETWORK)
+
+    async def create(self, network: NetworkWrite) -> Network:
+        """Create ``network``, and return it as the console made it."""
+        return await self._transport.send(
+            "POST", self._path, body=network, parsed=_NETWORK
+        )
+
+    async def update(self, network_id: NetworkId, network: NetworkWrite) -> Network:
+        """Replace the network ``network_id`` with ``network``: what
+        ``network`` leaves out is reset to the console's default.
+
+        A network the console holds fields of that ucli does not know is
+        refused, because the update would reset them too.
+        """
+        unknown = (await self.get(network_id)).unknown_fields()
+        if unknown:
+            raise UnknownFieldsError(
+                f"The network has fields ucli does not know, which an update "
+                f"would reset: {', '.join(unknown)}. Change it in UniFi Network "
+                f"instead, or with a ucli that knows them.",
+                fields=unknown,
+            )
+        return await self._transport.send(
+            "PUT", f"{self._path}/{network_id}", body=network, parsed=_NETWORK
+        )
+
+    async def delete(self, network_id: NetworkId, *, force: bool = False) -> None:
+        """Delete the network ``network_id``; ``force`` deletes it even
+        while other resources refer to it."""
+        await self._transport.delete(
+            f"{self._path}/{network_id}", params={"force": "true"} if force else None
+        )
+
+    async def references(self, network_id: NetworkId) -> NetworkReferences:
+        """What refers to the network ``network_id``, by resource type."""
+        return await self._transport.get(
+            f"{self._path}/{network_id}/references", _REFERENCES
+        )

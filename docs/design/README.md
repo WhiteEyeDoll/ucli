@@ -4,7 +4,7 @@
 
 These documents describe how ucli is built and why. ucli is a Python client library for the UniFi Network API, and a command-line tool built on it. Its central rule is that nothing changes a network that the user did not ask for and confirm, and that what ucli knows about the API is checked against a real server, not assumed from documents.
 
-> **Status: decided, not yet implemented.** Written before the code it describes, during the rebuild, and reviewed; the code follows it.
+> **Status: decided; the client library is implemented, the CLI is not yet.** Written before the code it describes, during the rebuild, and reviewed; the code follows it.
 
 ## Read by concern
 

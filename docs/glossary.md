@@ -14,10 +14,11 @@ Code, CLI output, and documents use these terms with these meanings.
 | Site | A site of the Network application; most resources belong to one. Every console has the site `default`. |
 | Resource | A kind of thing the API manages, such as networks; also the module and object ucli has for it. |
 | Summary | What a list returns for each item, such as `NetworkSummary`: fewer fields than a get returns. |
+| Details | What a get returns for one item, such as `Network`: everything the API shows of it. |
 | Write model | What a create or update sends, such as `NetworkWrite`. |
 | Wire name | A field's name in the API and in files, camelCase, such as `vlanId`; the Python name is snake_case, `vlan_id`. |
 | Management type | A network's `management`: `GATEWAY`, `SWITCH`, or `UNMANAGED`, deciding its shape. |
 | Filter | An expression in the API's filter syntax, such as `name.like('iot*')`; also its typed tree in `ucli.filters`. |
 | Unknown field | A field a console returned that ucli does not model, such as one a newer Network application added; an update refuses a resource that has one. |
-| Known difference | A recorded way the API's behaviour differs from its specification, in `spec/known-differences.yaml`, with its evidence. |
+| Known difference | A recorded way the API's behaviour differs from its specification, in `spec/known-differences.toml`, with its evidence. |
 | Test server | The disposable UniFi OS Server the live suite runs against. |

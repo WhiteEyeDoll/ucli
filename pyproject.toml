@@ -25,6 +25,12 @@ requires-python = ">=3.14"
 # lowest-dependencies job runs it at exactly those versions. Caps mark
 # dependencies whose next release may break what ucli relies on.
 dependencies = [
+    # The transport: its async client, mock transport, and SSL context.
+    # Capped below 1.0, whose API is expected to change.
+    "httpx>=0.28.1,<1",
+    # Capped below the next major: the models rely on its aliases,
+    # discriminated unions, and extra-field handling.
+    "pydantic>=2.14.0,<3",
     # The help snapshots hold the option rendering 0.29.0 introduced; capped
     # below the first release not checked, since help output is a contract.
     "typer>=0.29.0,<0.30",
@@ -54,6 +60,7 @@ dev = [
     "markdown-it-py>=2.2.0",
     "pylint>=4.1.5",
     "pytest>=8.2.0",
+    "pytest-asyncio>=1.1.0",
     "pytest-cov>=7.0.0",
     "pytest-socket>=0.8.0",
     "ruff>=0.17.6",
@@ -64,8 +71,11 @@ release = ["pip-audit>=2.10.1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-required_plugins = ["pytest-cov", "pytest-socket", "syrupy"]
+required_plugins = ["pytest-asyncio", "pytest-cov", "pytest-socket", "syrupy"]
 addopts = "--strict-config --strict-markers --disable-socket --allow-hosts=127.0.0.1,::1 --allow-unix-socket"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
 filterwarnings = ["error"]
 
 [tool.coverage.run]
@@ -172,11 +182,13 @@ max-statements = 50
 
 [tool.codespell]
 # The release check hands codespell every file Git does not ignore, dotfiles
-# such as .gitignore included; the lockfile is generated.
+# such as .gitignore included; the lockfile is generated, and the API's
+# specification is Ubiquiti's, kept as published.
 check-hidden = true
-skip = "uv.lock"
-# passt: the package that provides podman's pasta networking.
-ignore-words-list = "passt"
+skip = "uv.lock,spec/openapi.json"
+# passt: the package that provides podman's pasta networking. notin: the
+# filter function notIn.
+ignore-words-list = "passt,notin"
 
 # Ruff has no duplicate-code check, so pylint runs that one check alone; ruff
 # covers everything else.
@@ -201,4 +213,4 @@ ignore-comments = true
 # The source archive is for building and testing ucli: the package, its
 # tests, and what those tests import or read. The build adds README.md,
 # LICENSE, and pyproject.toml itself.
-source-include = ["SECURITY.md", "uv.lock", "tests/**", "scripts/**"]
+source-include = ["SECURITY.md", "uv.lock", "tests/**", "scripts/**", "spec/**"]

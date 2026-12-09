@@ -1,0 +1,241 @@
+"""ucli's models and filter declarations against the API's specification.
+
+A model may be stricter in type than spec/openapi.json, but not differ in a
+field's wire name, in which fields are required, in a closed set of values,
+or in a union's discriminator values, unless spec/known-differences.toml says
+so (docs/design/client.md#models-and-the-specification).
+"""
+
+import importlib
+import inspect
+import json
+import re
+import tomllib
+from collections.abc import Iterator
+from pathlib import Path
+from types import UnionType
+from typing import Annotated, Literal, TypeAliasType, Union, get_args, get_origin
+
+import pytest
+from pydantic import BaseModel
+from pydantic.fields import FieldInfo
+
+from tests.support.imports import ucli_modules
+from ucli.client import ApplicationInfo
+from ucli.filters import Filterable
+from ucli.models import Payload, WriteModel
+from ucli.resources import networks
+from ucli.resources.sites import SITE_FILTERS, Site
+from ucli.transport import Page
+
+SPEC_DIRECTORY = Path(__file__).parents[1] / "spec"
+SPEC = json.loads((SPEC_DIRECTORY / "openapi.json").read_text(encoding="utf-8"))
+SCHEMAS: dict[str, dict] = SPEC["components"]["schemas"]
+KNOWN = tomllib.loads(
+    (SPEC_DIRECTORY / "known-differences.toml").read_text(encoding="utf-8")
+)
+
+# Unions by a discriminator, each against the schema that maps its values.
+UNIONS: list[tuple[TypeAliasType, str]] = [
+    (networks.NetworkSummary, "Network overview"),
+    (networks.Network, "Network details"),
+    (networks.NetworkWrite, "Create or update Network"),
+    (networks.SwitchDhcpConfiguration, "Switch Managed IPv4 DHCP Configuration"),
+    (networks.GatewayDhcpConfiguration, "Gateway Managed IPv4 DHCP Configuration"),
+    (networks.NatOutboundConfiguration, "WAN NAT Outbound Configuration"),
+    (networks.IpAddressSelector, "IP address selector"),
+    (networks.Ipv6Configuration, "Network IPv6 Configuration"),
+]
+
+# Every other model, against its schema.
+MODELS: list[tuple[type[BaseModel], str]] = [
+    (ApplicationInfo, "Application info"),
+    (Site, "Site overview"),
+    (Page[Site], "Site overview page"),
+    (Page[networks.NetworkSummary], "Network overview page"),
+    (networks.Metadata, "System defined entity metadata"),
+    (networks.Metadata, "User defined entity metadata"),
+    (networks.Metadata, "Orchestrated entity metadata"),
+    (networks.DhcpGuarding, "Network DHCP Guarding"),
+    (networks.AddressRange, "IP address range"),
+    (networks.PxeConfiguration, "PXE Configuration"),
+    (networks.GatewayIpv4Configuration, "Gateway Managed IPv4 Configuration"),
+    (networks.SwitchIpv4Configuration, "Switch Managed IPv4 Configuration"),
+    (networks.Ipv6ClientAddressAssignment, "IPv6 Client Address Assignment"),
+    (networks.Ipv6DhcpConfiguration, "DHCP Configuration for IPv6 Network"),
+    (networks.Ipv6SuffixRange, "IntegrationIpv6AddressSuffixRangeSelectorDto"),
+    (networks.RouterAdvertisement, "Router advertisement Configuration"),
+    (networks.NetworkReferences, "Network references"),
+    (networks.NetworkReferenceResource, "Network reference resource"),
+    (networks.NetworkReference, "Network reference detail"),
+]
+
+# Each list endpoint's filter declaration, by its operation.
+FILTERS: list[tuple[Filterable, str]] = [
+    (SITE_FILTERS, "getSiteOverviewPage"),
+    (networks.NETWORK_FILTERS, "getNetworksOverviewPage"),
+]
+
+
+def _parts(name: str) -> Iterator[tuple[str, dict]]:
+    """``name``'s schema and every schema it extends, with what each adds."""
+    schema = SCHEMAS[name]
+    yield name, schema
+    for part in schema.get("allOf", []):
+        if "$ref" in part:
+            yield from _parts(part["$ref"].rsplit("/", 1)[1])
+        else:
+            yield name, part
+
+
+def _properties(name: str) -> dict[str, dict]:
+    found: dict[str, dict] = {}
+    for _, part in _parts(name):
+        found |= part.get("properties", {})
+    return found
+
+
+def _required(name: str) -> set[str]:
+    return {field for _, part in _parts(name) for field in part.get("required", [])}
+
+
+def _discriminators(name: str) -> set[str]:
+    return {
+        part["discriminator"]["propertyName"]
+        for _, part in _parts(name)
+        if "discriminator" in part
+    }
+
+
+def _undocumented(name: str) -> set[str]:
+    """The fields a known difference lets a model have beyond ``name``'s."""
+    extended = {schema for schema, _ in _parts(name)}
+    return {
+        entry["field"]
+        for entry in KNOWN.values()
+        if entry["kind"] == "undocumented-field" and entry["schema"] in extended
+    }
+
+
+def _wire_fields(model: type[BaseModel]) -> dict[str, FieldInfo]:
+    return {field.alias or name: field for name, field in model.model_fields.items()}
+
+
+def _literals(annotation: object) -> set[object] | None:
+    """The values a ``Literal``, perhaps optional, allows; None if it is not one."""
+    if get_origin(annotation) is Literal:
+        return set(get_args(annotation))
+    if get_origin(annotation) in {Union, UnionType}:
+        found = [
+            _literals(arm) for arm in get_args(annotation) if arm is not type(None)
+        ]
+        return found[0] if len(found) == 1 else None
+    return None
+
+
+def _members(union: TypeAliasType) -> tuple[type[BaseModel], ...]:
+    value = union.__value__
+    assert get_origin(value) is Annotated
+    return get_args(get_args(value)[0])
+
+
+def _union_pairs() -> list[tuple[type[BaseModel], str]]:
+    pairs = []
+    for union, name in UNIONS:
+        discriminator = SCHEMAS[name]["discriminator"]
+        mapping = {
+            value: ref.rsplit("/", 1)[1]
+            for value, ref in discriminator["mapping"].items()
+        }
+        by_value = {}
+        for member in _members(union):
+            field = _wire_fields(member)[discriminator["propertyName"]]
+            [value] = _literals(field.annotation) or {None}
+            by_value[value] = member
+        assert set(by_value) == set(mapping), name
+        pairs += [(by_value[value], schema) for value, schema in mapping.items()]
+    return pairs
+
+
+PAIRS = MODELS + _union_pairs()
+
+
+def _label(pair: tuple[type[BaseModel], str]) -> str:
+    return f"{pair[0].__name__}-{pair[1]}"
+
+
+@pytest.mark.parametrize(("model", "schema"), PAIRS, ids=map(_label, PAIRS))
+def test_a_model_has_its_schemas_fields(model: type[BaseModel], schema: str) -> None:
+    assert set(_wire_fields(model)) - _undocumented(schema) == set(_properties(schema))
+
+
+@pytest.mark.parametrize(("model", "schema"), PAIRS, ids=map(_label, PAIRS))
+def test_a_model_requires_what_its_schema_requires(
+    model: type[BaseModel], schema: str
+) -> None:
+    # A write model's discriminator defaults to the one value it can have.
+    discriminators = _discriminators(schema)
+    required = {
+        name for name, field in _wire_fields(model).items() if field.is_required()
+    }
+    assert required - discriminators == _required(schema) - discriminators
+
+
+@pytest.mark.parametrize(("model", "schema"), PAIRS, ids=map(_label, PAIRS))
+def test_a_closed_set_of_values_is_the_schemas(
+    model: type[BaseModel], schema: str
+) -> None:
+    fields = _wire_fields(model)
+    for name, spec in _properties(schema).items():
+        if "enum" in spec:
+            assert _literals(fields[name].annotation) == set(spec["enum"]), name
+
+
+def test_metadata_origins_are_the_schemas() -> None:
+    mapping = SCHEMAS["User or system defined or orchestrated entity metadata"]
+    origin = networks.Metadata.model_fields["origin"].annotation
+
+    assert _literals(origin) == set(mapping["discriminator"]["mapping"])
+
+
+def test_every_model_is_checked_against_the_specification() -> None:
+    checked = {model for model, _ in PAIRS}
+    models = {
+        member
+        for module in map(importlib.import_module, ucli_modules())
+        for _, member in inspect.getmembers(module, inspect.isclass)
+        if member.__module__ == module.__name__
+        and issubclass(member, Payload | WriteModel)
+        and member not in {Payload, WriteModel, Page}
+        and not member.__name__.startswith("_")
+    }
+
+    assert models - checked == set()
+
+
+def _filter_table(operation_id: str) -> set[tuple[str, str, frozenset[str]]]:
+    [operation] = [
+        operation
+        for path in SPEC["paths"].values()
+        for operation in path.values()
+        if operation.get("operationId") == operation_id
+    ]
+    rows = re.findall(
+        r"^\|`([^`]+)`\|`([^`]+)`\|(.*)\|$", operation["description"], re.MULTILINE
+    )
+    return {
+        (name, kind, frozenset(re.findall(r"`([^`]+)`", functions)))
+        for name, kind, functions in rows
+    }
+
+
+@pytest.mark.parametrize(("filters", "operation"), FILTERS, ids=[f for _, f in FILTERS])
+def test_a_filter_declaration_is_its_endpoints_table(
+    filters: Filterable, operation: str
+) -> None:
+    declared = {
+        (entry.name, entry.type, frozenset(entry.functions))
+        for entry in filters.properties
+    }
+
+    assert declared == _filter_table(operation)

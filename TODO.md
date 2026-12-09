@@ -6,7 +6,7 @@ The proof of concept is reference material, not a base: take its findings and id
 
 1. [A disposable test server](#a-disposable-test-server-unifi-os-server), as a spike. Done.
 2. [Design documents](#design-documents), reviewed before the code they describe. Done.
-3. [The client library](#the-client-library).
+3. [The client library](#the-client-library). Done.
 4. [The command-line tool](#the-command-line-tool).
 5. [A live suite](#a-live-suite) against the test server.
 
@@ -31,13 +31,12 @@ Decided, in [`docs/design/`](docs/design/README.md), with the [conventions](docs
 
 ## The client library
 
-As [designed](docs/design/client.md):
+Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering, and sites and networks, tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
 
-- The shared model bases, the error classes, and the transport, with TLS by verification or a trusted certificate.
-- Pagination and filtering, with each resource's filter declaration checked against the specification.
-- Sites and networks: summaries, details, and write models, by management type; the proof of concept's models are the starting point, checked against the [design's rules](docs/design/client.md#models).
-- `spec/openapi.json` for v11.1.61, the structural comparison test, and `spec/known-differences.yaml`.
-- The conventions test, once the first models exist.
+Left for [the live suite](#a-live-suite), because only a real server can show them:
+
+- A TLS handshake with a trusted certificate: the test server's own self-signed one.
+- The models against what the server returns, for networks it can create; the gateway- and switch-managed models are checked against the specification only, since the test server has no gateway or switch.
 
 ## The command-line tool
 
@@ -45,7 +44,7 @@ As [designed](docs/design/cli.md): profiles with keyring credentials and trusted
 
 ## A live suite
 
-Tests against the [test server](#a-disposable-test-server-unifi-os-server), run apart from the main suite and never against a real console: they create, read, change, and delete what they need, and leave nothing behind.
+Tests against the [test server](#a-disposable-test-server-unifi-os-server), run apart from the main suite and never against a real console: they create, read, change, and delete what they need, and leave nothing behind. They cover what [the client library](#the-client-library) left for them.
 
 ## After v0.1.0
 

@@ -1,13 +1,17 @@
-"""Suite-wide isolation from environment-dependent third-party globals."""
+"""Suite-wide isolation from environment-dependent third-party globals, and
+the fake console the library's tests share."""
 
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 
 import pytest
 import typer.rich_utils
+from pydantic import SecretStr
 from syrupy.assertion import SnapshotAssertion
 
+from tests.support.fake_api import API_KEY, URL, FakeApi
 from tests.support.snapshots import TextSnapshot
+from ucli.client import Client
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -58,3 +62,16 @@ def no_ucli_variables() -> Iterator[None]:
         for name in [name for name in os.environ if name.startswith("UCLI_")]:
             patch.delenv(name)
         yield
+
+
+@pytest.fixture
+def api() -> FakeApi:
+    """A fake console with one site, ``Default``, and no networks."""
+    return FakeApi()
+
+
+@pytest.fixture
+async def client(api: FakeApi) -> AsyncIterator[Client]:
+    """A client of ``api``."""
+    async with Client(URL, api_key=SecretStr(API_KEY), http=api.transport()) as session:
+        yield session

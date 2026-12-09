@@ -1,0 +1,27 @@
+# Where the UniFi Network API's real behaviour differs from its specification,
+# spec/openapi.json, or the specification contradicts itself.
+#
+# Each entry is keyed by a short name, which the code that handles it names in
+# a comment, and says what differs, on what evidence, and how ucli handles it.
+# An entry whose kind is "undocumented-field" lets a model declare a field the
+# specification does not have; tests/test_specification.py reads it.
+
+[trusted-dhcp-server-placeholders]
+kind = "behaviour"
+schema = "Network DHCP Guarding"
+field = "trustedDhcpServerIpAddresses"
+behaviour = """
+A network with fewer than three trusted DHCP servers comes back with empty
+strings in their place."""
+evidence = "Seen with the proof of concept on a console; UniFi support confirmed it."
+handling = "ucli.resources.networks.DhcpGuarding drops the empty strings when it reads the list."
+
+[metadata-configurable]
+kind = "undocumented-field"
+schema = "Entity metadata"
+field = "configurable"
+behaviour = """
+A system-defined network's metadata has a boolean, configurable, which the
+specification does not list."""
+evidence = "The Default network on the test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = "ucli.resources.networks.Metadata declares it, optional."

@@ -1,0 +1,91 @@
+"""The shared model bases and the value types more than one resource uses.
+
+Every model ucli defines subclasses one of the bases here, which set its
+configuration; no other module writes a ``ConfigDict``
+(docs/conventions.md#pydantic). Models are validated in strict mode: from
+JSON, an address or a UUID arrives as a string, but a number written as a
+string is refused rather than coerced.
+"""
+
+from collections.abc import Iterator
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+# Payloads and write models share one configuration, so a part of a resource
+# that is both read and written, such as a network's IPv4 configuration, is
+# one model.
+_WIRE = ConfigDict(
+    alias_generator=to_camel,
+    validate_by_alias=True,
+    validate_by_name=True,
+    serialize_by_alias=True,
+    frozen=True,
+    extra="forbid",
+    strict=True,
+    hide_input_in_errors=True,
+)
+
+
+class Record(BaseModel):
+    """ucli's own records: every field declared, nothing coerced."""
+
+    model_config = ConfigDict(
+        frozen=True, extra="forbid", strict=True, hide_input_in_errors=True
+    )
+
+
+class Payload(BaseModel):
+    """What the API returns, under its wire names.
+
+    The transport parses every response keeping fields no model declares
+    aside rather than refusing them, at every depth, so a resource a newer
+    Network application added fields to can still be read;
+    ``unknown_fields`` names them, and an update refuses a resource that has
+    any (docs/design/client.md#models). Built in Python, a payload refuses
+    an unknown field like any other model.
+    """
+
+    model_config = _WIRE
+
+    def unknown_fields(self) -> tuple[str, ...]:
+        """The wire paths of every field the console sent that no model
+        declares, in this model and the models it holds."""
+        return tuple(_unknown(self, ""))
+
+
+class WriteModel(BaseModel):
+    """What a create or an update sends, under the API's wire names, and the
+    parts of a resource that are both read and written.
+
+    Every field is the caller's: an unknown one is refused. An optional field
+    defaults to absent and is left out of the request, so the console applies
+    its own default instead of one ucli would invent.
+    """
+
+    model_config = _WIRE
+
+    def to_wire(self) -> dict[str, object]:
+        """The request body: wire names, JSON values, absent fields left out."""
+        return self.model_dump(mode="json", exclude_none=True)
+
+
+def _unknown(value: object, path: str) -> Iterator[str]:
+    if isinstance(value, BaseModel):
+        for name in value.model_extra or {}:
+            yield f"{path}{name}"
+        for name, field in type(value).model_fields.items():
+            wire = field.alias or name
+            yield from _unknown(getattr(value, name), f"{path}{wire}.")
+    elif isinstance(value, tuple):
+        for index, item in enumerate(value):
+            yield from _unknown(item, f"{path.removesuffix('.')}[{index}].")
+
+
+type VlanId = Annotated[int, Field(ge=1, le=4009)]
+"""A VLAN ID, as the API reference bounds it."""
+
+type ResourceId = UUID
+"""The ID the API gives a resource."""

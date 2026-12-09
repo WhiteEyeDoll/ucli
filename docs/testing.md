@@ -43,13 +43,19 @@ Select tests by directory or name; there are no `unit` or `integration` markers.
 | Path | What it tests |
 | ---- | ------------- |
 | `tests/cli/` | The command-line front end, through Typer's test runner |
+| `tests/resources/` | Each API resource's models and operations, against the fake API |
 | `tests/scripts/` | The release and install checks in `scripts/` |
-| `tests/support/` | Not tests: helpers the suites share, such as the import scanner and the snapshot format |
+| `tests/support/` | Not tests: helpers the suites share, such as the import scanner, the snapshot format, and the fake API |
+| `tests/test_client.py`, `tests/test_transport.py`, `tests/test_filters.py`, `tests/test_models.py` | The library's packages, one module each |
+| `tests/test_specification.py` | Every model and filter declaration against `spec/openapi.json` and its known differences |
+| `tests/test_conventions.py` | The conventions ruff cannot check: every model on a shared base, pydantic configured in one place |
 | `tests/test_architecture.py` | Which of ucli's packages may import which, read from the source |
 | `tests/test_imports.py` | Every module imports as the first import of a fresh process |
 | `tests/test_harness.py` | The suite's own isolation guarantees |
 
 Test modules never import each other; shared code lives in `tests/support/`.
+
+The library's tests never open a connection: the fake API in [`tests/support/fake_api.py`](../tests/support/fake_api.py) answers through httpx's `MockTransport`, as a console would, with pages, filters, and the API's error bodies; the `client` fixture is a `Client` of it. What only a real server can show belongs to the live suite.
 
 ## Isolation
 

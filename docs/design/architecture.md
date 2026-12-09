@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Client library](client.md) · [Command line](cli.md)
 
-> **Status: decided, not yet implemented.** The packages below do not exist yet beyond `ucli.cli`.
+> **Status: decided; implemented but for `ucli.profiles`.** The CLI has only `ucli --version` so far.
 
 ## Goals and non-goals
 
@@ -45,6 +45,7 @@ Paths are under `src/ucli/`.
 | `transport.py` | One asynchronous HTTP session to one console: the base URL, the `X-API-KEY` header, TLS verification, timeouts, the one retry of a read, JSON decoding, translating error responses into `ApiError`, and fetching a list endpoint's pages | What a resource's paths or bodies mean |
 | `filters.py` | Filter expressions: the tree, its rendering to the API's syntax, the parser from that syntax, and checking an expression against what a resource allows | Which properties a resource filters by |
 | `resources/<name>.py` | One API resource, such as `networks.py`: its read and write models, its filterable properties, and its operations, as methods over the transport | HTTP, presentation |
+| `resources/listing.py` | What every list endpoint offers, which each resource builds on: `list`, filtered and limited, and `find` by name | A resource's paths and models |
 | `client.py` | `Client`, which opens the transport and hands out resources | Configuration files, credentials |
 | `profiles/` | The configuration file and its profiles, credential storage in the keyring or a private file, environment overrides, and building a `Client` from a profile | Prompts, rendering, options |
 | `cli/` | Commands and options, prompts, the editor, confirmation, rendering, error codes and exit statuses, and the event loop each command runs the library in | HTTP, the API's paths, the configuration file's format |
