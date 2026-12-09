@@ -165,6 +165,8 @@ max-statements = 50
 # such as .gitignore included; the lockfile is generated.
 check-hidden = true
 skip = "uv.lock"
+# passt: the package that provides podman's pasta networking.
+ignore-words-list = "passt"
 
 # Ruff has no duplicate-code check, so pylint runs that one check alone; ruff
 # covers everything else.

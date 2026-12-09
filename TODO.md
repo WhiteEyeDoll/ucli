@@ -12,18 +12,18 @@ The proof of concept is reference material, not a base: take its findings and id
 
 ## A disposable test server: UniFi OS Server
 
-There is no hardware to test against, and the OpenAPI specification is too loose to prove the models right, so the API's real behaviour has to come from a server. UniFi OS Server, Ubiquiti's self-hosted UniFi OS, could be one, run like scorch's local Zulip server: a command with `up`, `status`, and `down`, rootless podman, nothing kept between runs.
+There is no hardware to test against, and the OpenAPI specification is too loose to prove the models right, so the API's real behaviour has to come from a server. UniFi OS Server, Ubiquiti's self-hosted UniFi OS, is one, run like scorch's local Zulip server: a command with `up`, `status`, and `down`, rootless podman, nothing kept between runs.
 
-Ubiquiti publishes no container image, but its Linux installer embeds one. The plan is a Containerfile of ucli's own that extracts it from the official installer, pinned by version and digest, and runs it under podman with systemd; the image is built locally or in CI, never published. Community projects that do the same are references only.
+A spike showed it works, and a second run reproduced it:
 
-A spike, in progress, answers:
+- **Image.** Ubiquiti publishes no container image, but its Linux installer is a program with a ZIP archive appended, and the archive's `image.tar` is an OCI image podman builds on directly (`FROM oci-archive:`). A Containerfile of ucli's own extracts it from the official installer, pinned by URL and digest, without running the installer; the image is built locally or in CI, never published.
+- **Running it.** Rootless, without `--privileged` or added capabilities, with `--systemd=always` and `--network pasta:--ns-ifname,eth0`: UniFi OS expects one interface named `eth0` and restarts in a loop without it. It uses about 1.6 GB of memory.
+- **Setup.** Fully automated, with a local owner and no UI.com account: `POST /api/setup`, a fresh sign-in for its CSRF token, then an API key from the users service. About 72 s from start to a working key.
+- **Version.** UniFi OS Server 6.0.24 bundles UniFi Network 10.6.109, older than the v11.1.61 API reference; what was added since cannot be tested on it.
+- **Networks without devices.** Unmanaged networks can be created, changed, and deleted. Switch- and gateway-managed networks are refused with 400, for lack of a switch or gateway, so only those refusals can be tested; the site's system-defined Default network can be read but not deleted.
+- **Filtering.** The server checks each property's allowed functions itself: `enabled.like('x')` is refused with 400 `api.request.invalid-filter`.
 
-- Does the extracted image run under rootless podman, without `--privileged`, and how long does a fresh start take?
-- Can first-time setup be automated: a local owner without a UI.com account, and an API key, without the browser wizard?
-- Which UniFi Network version does it bundle, and how close is its API to the one ucli targets?
-- Can networks be created, changed, and deleted with no adopted devices?
-
-If setup cannot be automated, the fallback is one manual setup whose saved state each run restores.
+Still to do: move the spike's draft Containerfile and `up`/`status`/`down` command into the repository with tests, and try it on CI, where rootless podman 4.9 needs `passt` installed, or slirp4netns with `NET_ADMIN`, for the `eth0` interface.
 
 ## Design documents
 
