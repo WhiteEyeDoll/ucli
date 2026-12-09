@@ -1,11 +1,11 @@
 # Emulated UniFi devices for the live suite's test server: unifi-emu
-# (https://github.com/jamesbraid/unifi-emu, MIT), built from its v0.6.1 source
-# with switchcaps.patch, which lets a fleet entry give a switch the
-# capabilities it reports, so that one can claim to route and manage a
-# network. The patch is the code of a change written for unifi-emu itself;
-# drop it once a release has that change. Build
-# and run it with `uv run python -m integration.server`
-# (docs/testing.md#the-live-suite); never push the image anywhere.
+# (https://github.com/jamesbraid/unifi-emu, MIT), built from the switchcaps
+# branch of a fork (https://github.com/WhiteEyeDoll/unifi-emu): v0.6.1
+# with a setting that lets a fleet entry give a switch the capabilities it
+# reports, so that one can claim to route and manage a network. Build from
+# upstream again once a release has that setting. Build and run it with
+# `uv run python -m integration.server` (docs/testing.md#the-live-suite);
+# never push the image anywhere.
 #
 # integration/server.py downloads the source archive pinned by its SHA-256 and
 # puts it in the build context, where ADD unpacks it.
@@ -14,13 +14,10 @@ ARG EMULATOR_SOURCE=unifi-emu.tar.gz
 ARG EMULATOR_COMMIT
 ADD ${EMULATOR_SOURCE} /src/
 WORKDIR /src/unifi-emu-${EMULATOR_COMMIT}
-COPY switchcaps.patch /src/
-RUN apk add --no-cache patch \
-    && patch -p1 < /src/switchcaps.patch \
-    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /unifi-emu ./cmd/unifi-emu
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /unifi-emu ./cmd/unifi-emu
 
 FROM scratch
 COPY --from=build /unifi-emu /unifi-emu
-LABEL org.opencontainers.image.title="unifi-emu with ucli's patch (ucli test devices)" \
-      org.opencontainers.image.version="0.6.1"
+LABEL org.opencontainers.image.title="unifi-emu with switchcaps (ucli test devices)" \
+      org.opencontainers.image.version="0.6.1-switchcaps"
 ENTRYPOINT ["/unifi-emu"]

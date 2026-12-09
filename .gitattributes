@@ -1,3 +1,0 @@
-# A patch's context lines start with a space, before the patched file's own
-# indentation, which may be tabs, or alone, for an empty line.
-*.patch whitespace=-space-before-tab,-trailing-space

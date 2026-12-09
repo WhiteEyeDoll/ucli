@@ -50,7 +50,7 @@ from ucli.transport import Trust, presented_certificate, tls_context
 CONTAINER = "ucli-test-server"
 IMAGE = "localhost/ucli-test-server:6.0.24"
 DEVICES_CONTAINER = "ucli-test-devices"
-DEVICES_IMAGE = "localhost/ucli-test-devices:0.6.1"
+DEVICES_IMAGE = "localhost/ucli-test-devices:0.6.1-switchcaps"
 NETWORK = "ucli-test"
 DEFAULT_PORT = 11443
 HOST = "127.0.0.1"
@@ -60,12 +60,13 @@ INSTALLER_URL = (
 )
 INSTALLER_SHA256 = "521b5ba4c627ad8a67e847a7bc935927db98892c2f93188a8f88f803df1cbcd4"
 IMAGE_SHA256 = "7c25567f62f111615ac19ebcd0239557134264e911497eff587ee185c3619862"
-EMULATOR_COMMIT = "6802a370e046feae81b42dad8a2c889dffe9c157"
-"""unifi-emu v0.6.1."""
+EMULATOR_COMMIT = "015e793555373de575ece7d57d6feb334049c4ab"
+"""The switchcaps branch of a unifi-emu fork: v0.6.1 with a setting that lets
+a fleet entry give a switch the capabilities it reports."""
 EMULATOR_URL = (
-    f"https://github.com/jamesbraid/unifi-emu/archive/{EMULATOR_COMMIT}.tar.gz"
+    f"https://github.com/WhiteEyeDoll/unifi-emu/archive/{EMULATOR_COMMIT}.tar.gz"
 )
-EMULATOR_SHA256 = "f7efe778c81af9527439db5de898cde9e0ff5dec6d9ec04b87fcb10476215017"
+EMULATOR_SHA256 = "f296c917a3b3d2a654ad06824ed9c2ed22104ee6d31877e4b4b6eb07de9b15e7"
 GATEWAY_MAC = "00:27:22:e0:00:01"
 SWITCH_MAC = "00:27:22:e0:00:02"
 MACS = (GATEWAY_MAC, SWITCH_MAC)
