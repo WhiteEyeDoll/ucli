@@ -5,7 +5,7 @@ Planned for v0.1.0 (Mallard), the first release, rebuilt from the proof of conce
 The proof of concept is reference material, not a base: take its findings and ideas, not its shape. The work goes in this order:
 
 1. [A disposable test server](#a-disposable-test-server-unifi-os-server), as a spike. Done.
-2. [Design documents](#design-documents), reviewed before the code they describe. Drafted.
+2. [Design documents](#design-documents), reviewed before the code they describe. Done.
 3. [The client library](#the-client-library).
 4. [The command-line tool](#the-command-line-tool).
 5. [A live suite](#a-live-suite) against the test server.
@@ -27,7 +27,7 @@ Still to do: move the spike's draft Containerfile and `up`/`status`/`down` comma
 
 ## Design documents
 
-Drafted in [`docs/design/`](docs/design/README.md), with the [conventions](docs/conventions.md) and the [glossary](docs/glossary.md), for review. Each design document ends with its open questions; the code waits for their answers.
+Decided, in [`docs/design/`](docs/design/README.md), with the [conventions](docs/conventions.md) and the [glossary](docs/glossary.md).
 
 ## The client library
 

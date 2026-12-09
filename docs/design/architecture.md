@@ -2,13 +2,13 @@
 
 [Design overview](README.md) · [Client library](client.md) · [Command line](cli.md)
 
-> **Status: draft for review.** The packages below do not exist yet beyond `ucli.cli`.
+> **Status: decided, not yet implemented.** The packages below do not exist yet beyond `ucli.cli`.
 
 ## Goals and non-goals
 
 ucli reads and changes the configuration of a UniFi Network application through its integration API, the one a UniFi console or UniFi OS Server serves at `/proxy/network/integration/v1/`, authenticated by an API key. It offers a Python library and a CLI built on it.
 
-ucli is not a controller, a monitoring system, or a backup tool. It does not use the private, cookie-authenticated API the UniFi web application uses, nor the cloud Site Manager API; reaching a console through Ubiquiti's cloud connector is a possible later addition (see [the client's open questions](client.md#open-questions)).
+ucli is not a controller, a monitoring system, or a backup tool. It does not use the private, cookie-authenticated API the UniFi web application uses, nor the cloud Site Manager API; reaching a console through Ubiquiti's cloud connector is a possible later addition ([not in v0.1](client.md#not-in-v01)).
 
 ## Dependency direction
 
@@ -42,12 +42,12 @@ Paths are under `src/ucli/`.
 | ---- | ---- | ------------ |
 | `errors.py` | `UcliError` and its subclasses, each with a code | Wording for a terminal |
 | `models.py` | The shared model bases (`Record`, `Payload`, `WriteModel`) and the value types resources share, such as an IP address or a VLAN ID | A resource's own models |
-| `transport.py` | One HTTP session to one console: the base URL, the `X-API-KEY` header, TLS verification, timeouts, JSON decoding, translating error responses into `ApiError`, and fetching a list endpoint's pages | What a resource's paths or bodies mean |
+| `transport.py` | One asynchronous HTTP session to one console: the base URL, the `X-API-KEY` header, TLS verification, timeouts, the one retry of a read, JSON decoding, translating error responses into `ApiError`, and fetching a list endpoint's pages | What a resource's paths or bodies mean |
 | `filters.py` | Filter expressions: the tree, its rendering to the API's syntax, the parser from that syntax, and checking an expression against what a resource allows | Which properties a resource filters by |
 | `resources/<name>.py` | One API resource, such as `networks.py`: its read and write models, its filterable properties, and its operations, as methods over the transport | HTTP, presentation |
 | `client.py` | `Client`, which opens the transport and hands out resources | Configuration files, credentials |
 | `profiles/` | The configuration file and its profiles, credential storage in the keyring or a private file, environment overrides, and building a `Client` from a profile | Prompts, rendering, options |
-| `cli/` | Commands and options, prompts, the editor, confirmation, rendering, error codes and exit statuses | HTTP, the API's paths, the configuration file's format |
+| `cli/` | Commands and options, prompts, the editor, confirmation, rendering, error codes and exit statuses, and the event loop each command runs the library in | HTTP, the API's paths, the configuration file's format |
 
 ## Rules that cross every layer
 

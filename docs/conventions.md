@@ -60,6 +60,12 @@ Each package does its own job and only that; the [architecture](design/architect
 
 Every resource has the same parts in the same places: its models, its filter declaration, and its operations, in `resources/<name>.py`. A behaviour change in one resource's shared parts, such as how `list` reads pages, is made where every resource gets it, not in one resource.
 
+## Asynchronous code
+
+- The library's operations are coroutines. Nothing in the library blocks the event loop: no blocking I/O, `time.sleep`, or synchronous HTTP; ruff's `ASYNC` rules check what they can.
+- What holds a connection is opened and closed with `async with`, and closed on every path, cancellation included.
+- The CLI runs one event loop per command, with `asyncio.run`; a prompt or the editor between requests runs in a worker thread (`asyncio.to_thread`).
+
 ## Duplication
 
 - Before writing a helper, search for an existing one.

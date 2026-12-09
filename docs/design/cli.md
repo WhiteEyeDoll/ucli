@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Client library](client.md)
 
-> **Status: draft for review.** Nothing here is implemented yet beyond `ucli --version`.
+> **Status: decided, not yet implemented** beyond `ucli --version`.
 
 What the proof of concept got wrong, and this design answers: its interactive prompts were patched together one field at a time, driving it without them took long command lines, and everything came from environment variables, with no configuration file.
 
@@ -25,11 +25,17 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli networks delete NETWORK` | Deletes a network |
 | `ucli networks references NETWORK` | Shows what refers to a network, such as WiFi broadcasts |
 
-Every resource added later follows the same verbs. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
+Every resource added later follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
+
+Each command parses its options, then runs what it asks of the [asynchronous library](client.md#using-it) in one event loop, and renders the result after the loop ends. Prompts and the editor that a change needs between two requests, such as its confirmation, run in a worker thread, so the event loop is never blocked.
 
 ### Referring to resources
 
-`NETWORK` and `SITE` take a name or an ID. A name is looked up with the API's own filter, `name.eq(...)`; a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+`NETWORK` and `SITE` take an ID or a name, which the library's [`find`](client.md#using-it) resolves: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+
+### Shell completion
+
+`--install-completion` and `--show-completion` set up completion for the user's shell. Commands, options, and profile names complete from the configuration alone; network and site names complete only from a profile that answers within a second, and complete nothing otherwise, so a slow or unreachable console never stalls the shell.
 
 ## Profiles
 
@@ -45,7 +51,7 @@ profiles:
     timeout: 10
 ```
 
-- **`profile add`** asks for what is missing: the address, then the API key, hidden as it is typed. It connects, shows the certificate's SHA-256 fingerprint and asks whether to trust it, the way SSH asks about a new host, and saves the accepted certificate beside the configuration. It then lists the sites the key can see, to choose the default, and checks the key with one read. Each value can be given as an option instead, and the key on standard input (`--api-key-stdin`), so a script can add a profile without prompts.
+- **`profile add`** asks for what is missing: the address, then the API key, hidden as it is typed. It connects, shows the certificate's SHA-256 fingerprint and asks whether to trust it, the way SSH asks about a new host, and saves the accepted certificate beside the configuration. `--fingerprint SHA256` accepts the certificate without asking if, and only if, its fingerprint matches, for unattended setup. It then lists the sites the key can see, to choose the default, and checks the key with one read. Each value can be given as an option instead, and the key on standard input (`--api-key-stdin`), so a script can add a profile without prompts.
 - **API keys** go in the system keyring, under the profile's name. Where there is none, such as in a container, a setting stores them in `credentials.yaml` beside the configuration instead, readable by the user alone.
 - **Files** are written privately and atomically, and refused when anyone else can change them.
 - **Environment variables** override a profile, for scripts and CI: `UCLI_PROFILE` chooses one, and `UCLI_URL`, `UCLI_API_KEY`, `UCLI_SITE`, and `UCLI_CERTIFICATE` stand in for a profile altogether, so CI needs no configuration file.
@@ -72,7 +78,7 @@ Nothing that changes a network is sent without confirmation:
 
 ## Output
 
-- **`table`**, the default: chosen columns for people. Its layout is not a contract.
+- **`table`**, the default wherever the output goes, so a command prints the same thing at a terminal and in a pipe: chosen columns for people. Its layout is not a contract.
 - **`json`** and **`yaml`**: the API's shapes, a list as a list, for scripts and files. These are contracts.
 
 A setting in the configuration can change the default. Errors go to standard error in table output; in JSON and YAML output, an error is a document `{"error": {"code": ..., "message": ...}}` on standard output, so a script reads one stream.
@@ -87,11 +93,3 @@ A setting in the configuration can change the default. Errors go to standard err
 | `130` | Interrupted |
 
 Each error has a short code, such as `not_found`, `authentication_failed`, `confirmation_required`, or `invalid_input`; when the console gave its own, such as `api.network.validation.gateway-not-found-on-site`, it is shown too. When the outcome of a change is unknown, the message says so and how to check. Messages never hold the API key, a request body, or a traceback.
-
-## Open questions
-
-1. **Naming.** `profile`, or `console` for what a profile names? `edit` or `update`? `delete` or `remove`?
-2. **Delete's confirmation.** Typing the network's name, or the same `y/N` as other changes?
-3. **Output by default.** Always `table`, or `json` when standard output is not a terminal?
-4. **The certificate.** Is trust on first use, with the fingerprint shown, enough, or should `profile add` also accept a fingerprint given in advance (`--fingerprint`) for unattended setup?
-5. **Shell completion.** Typer offers `--install-completion`; keep it, and complete profile and network names?

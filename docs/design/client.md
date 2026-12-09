@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Command line](cli.md)
 
-> **Status: draft for review.** Nothing here is implemented yet. The examples show the intended shape, not working code.
+> **Status: decided, not yet implemented.** The examples show the intended shape, not working code.
 
 ## The API it targets
 
@@ -16,20 +16,21 @@ A console may run an older Network application: the [test server](../../TODO.md#
 from ucli import Client
 from ucli.filters import field
 
-with Client("https://192.0.2.1", api_key=key) as client:
-    print(client.info().application_version)
-    site = client.sites.get("default")
+async with Client("https://192.0.2.1", api_key=key) as client:
+    print((await client.info()).application_version)
+    site = await client.sites.find("default")
     networks = client.networks(site.id)
-    for summary in networks.list(where=field("vlanId").ge(100)):
+    for summary in await networks.list(where=field("vlanId").ge(100)):
         print(summary.name, summary.vlan_id)
-    iot = networks.get(summary.id)
+    iot = await networks.find("iot")
 ```
 
-- **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `with` block. `url` is the console's own address; the client adds `/proxy/network/integration/v1/`.
+- **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own address; the client adds `/proxy/network/integration/v1/`.
 - **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
-- **Operations** are methods named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`.
+- **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`.
+- **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Front ends use it, so a person can name a resource instead of giving its ID, and every front end applies the same rule. Sites have no get by ID in the API, so `sites.find` lists them.
 
-The library is synchronous, built on httpx. [Asynchronous use](#open-questions) is an open question.
+The library is asynchronous, built on httpx's `AsyncClient`, and has no synchronous variant. A front end that is synchronous, such as the CLI, runs an event loop for what it asks of the library.
 
 ## TLS
 
@@ -108,13 +109,12 @@ Every error is a `UcliError` with a safe message and a short `code`. Each subcla
 | `NotFoundError` (an `ApiError`) | 404: no such resource | |
 | `ResponseError` | The console answered with something ucli cannot read: not JSON, or not what the model expects | Which fields failed, never their values |
 | `FilterError` | A filter expression that cannot be parsed, or that the resource does not allow | The position, for parsed text |
+| `AmbiguousNameError` | `find(name)` matched more than one resource | Their IDs |
 | `UnknownFieldsError` | An update of a resource whose read had fields ucli does not model | Their names |
 
-A `TransportError` after a change was sent has `sent=True`: the change may have happened. Nothing retries it; the message says to check with a get.
+A read, a get or one page of a list, is retried once after a connection failure, since it changes nothing; a second failure is raised. A change is never retried: a `TransportError` after a change was sent has `sent=True`, because the change may have happened, and its message says to check with a get.
 
-## Open questions
+## Not in v0.1
 
-1. **Synchronous only?** A synchronous client suits the CLI and scripts. An asynchronous one could share the models, filtering, and request building, with only the transport duplicated; it is worth adding only when a front end, such as a TUI, needs it.
-2. **The cloud connector.** Ubiquiti's cloud can proxy the same API, at `https://api.ui.com/v1/connector/consoles/{consoleId}/proxy/network/integration`, with a Site Manager API key. Supporting it would be a second kind of profile and transport base; leave it until asked for.
-3. **Retrying reads.** Whether a get or a list retries once after a connection failure, as it changes nothing. A change is never retried, whatever is decided here.
-4. **Resolving names.** The CLI lets a person name a network instead of giving its ID (see [references](cli.md#referring-to-resources)). Whether the library offers the same, as `networks.find(name)` over `name.eq(...)`, or leaves it to front ends.
+- **The cloud connector.** Ubiquiti's cloud can proxy the same API, at `https://api.ui.com/v1/connector/consoles/{consoleId}/proxy/network/integration`, with a Site Manager API key, reaching a console without a direct network path. It would be a second kind of profile and transport base; it waits until it is needed.
+- **A synchronous client.** Only if a program needs one; it would share the models, filtering, and request building.
