@@ -1,0 +1,5 @@
+{
+  "name": "ucli",
+  "build": { "dockerfile": "Containerfile" },
+  "postCreateCommand": ["uv", "sync", "--locked"],
+}

@@ -1,0 +1,17 @@
+exit code: 0
+--- stdout ---
+
+ Usage: ucli [OPTIONS] COMMAND [ARGS]...
+
+ Manage a UniFi Network application through its API.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --version                     <bool>  Show the version and exit.             │
+│ --install-completion          <bool>  Install completion for the current     │
+│                                       shell.                                 │
+│ --show-completion             <bool>  Show completion for the current shell, │
+│                                       to copy it or customize the            │
+│                                       installation.                          │
+│ --help                -h      <bool>  Show this message and exit.            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+--- stderr ---
