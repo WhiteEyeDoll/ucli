@@ -68,13 +68,18 @@ EMULATOR_URL = (
 EMULATOR_SHA256 = "f7efe778c81af9527439db5de898cde9e0ff5dec6d9ec04b87fcb10476215017"
 GATEWAY_MAC = "00:27:22:e0:00:01"
 SWITCH_MAC = "00:27:22:e0:00:02"
+MACS = (GATEWAY_MAC, SWITCH_MAC)
 DEVICES = (
     # A UniFi Gateway Lite, which a server can adopt, and a USW Pro Max 24,
-    # which routes between VLANs; their addresses are documentation ones.
+    # which routes between VLANs, as it claims: the controller lets a switch
+    # manage a network only once it reports routing, bit 0 of feature_caps,
+    # and room for the network, max_l3_intf. The addresses are documentation
+    # ones.
     {"mac": GATEWAY_MAC, "model": "UXG", "name": "ucli-test-gateway",
      "ip": "192.0.2.11"},
     {"mac": SWITCH_MAC, "model": "USPM24", "name": "ucli-test-switch",
-     "ip": "192.0.2.12"},
+     "ip": "192.0.2.12",
+     "switchcaps": {"feature_caps": 1, "max_l3_intf": 32}},
 )  # fmt: skip
 STATE_FILENAME = "server.json"
 OWNER = "ucli-owner"
@@ -360,13 +365,12 @@ def _set_up(url: str) -> ServerState:
 def _adopt(api: httpx.Client, site: str) -> Mapping[str, str]:
     """Adopt the devices into ``site``, once they ask for it, and wait until
     they are ready: their IDs, by MAC address."""
-    wanted = {device["mac"] for device in DEVICES}
     adopted = f"/sites/{site}/devices"
     _eventually(
         "the devices to ask for adoption",
-        lambda: wanted <= _listed(api, "/pending-devices").keys(),
+        lambda: set(MACS) <= _listed(api, "/pending-devices").keys(),
     )
-    for mac in sorted(wanted):
+    for mac in MACS:
         _expect(
             api.post(adopted, json={"macAddress": mac, "ignoreDeviceLimit": False}),
             "Adopting a device",
@@ -380,7 +384,7 @@ def _ready(adopted: Mapping[str, Mapping[str, str]]) -> bool:
     what it can do once it is, and a network it manages is refused until
     then. The emulated gateway stays GETTING_READY (unifi-emu's issue 6),
     which a network it manages does not need."""
-    return all(device["mac"] in adopted for device in DEVICES) and (
+    return all(mac in adopted for mac in MACS) and (
         adopted[SWITCH_MAC]["state"] == "ONLINE"
     )
 

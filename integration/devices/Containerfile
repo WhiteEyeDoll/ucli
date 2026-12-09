@@ -1,6 +1,9 @@
 # Emulated UniFi devices for the live suite's test server: unifi-emu
 # (https://github.com/jamesbraid/unifi-emu, MIT), built from its v0.6.1 source
-# with l3-switch.patch, so that an emulated switch can manage a network. Build
+# with switchcaps.patch, which lets a fleet entry give a switch the
+# capabilities it reports, so that one can claim to route and manage a
+# network. The patch is the code of a change written for unifi-emu itself;
+# drop it once a release has that change. Build
 # and run it with `uv run python -m integration.server`
 # (docs/testing.md#the-live-suite); never push the image anywhere.
 #
@@ -11,9 +14,9 @@ ARG EMULATOR_SOURCE=unifi-emu.tar.gz
 ARG EMULATOR_COMMIT
 ADD ${EMULATOR_SOURCE} /src/
 WORKDIR /src/unifi-emu-${EMULATOR_COMMIT}
-COPY l3-switch.patch /src/
+COPY switchcaps.patch /src/
 RUN apk add --no-cache patch \
-    && patch -p1 < /src/l3-switch.patch \
+    && patch -p1 < /src/switchcaps.patch \
     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /unifi-emu ./cmd/unifi-emu
 
 FROM scratch
