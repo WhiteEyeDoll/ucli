@@ -15,7 +15,7 @@ from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, ValidationEr
 
 from ucli.errors import UnwritableError
 from ucli.filters import filterable
-from ucli.models import AnyVlanId, Payload, ResourceId, VlanId, WriteModel
+from ucli.models import AnyVlanId, Payload, ResourceId, Settings, VlanId, WriteModel
 from ucli.resources.listing import Listing
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
@@ -48,7 +48,7 @@ def _absent_if_empty(text: str | None) -> str | None:
     return text or None
 
 
-class DhcpGuarding(WriteModel):
+class DhcpGuarding(Settings):
     """The DHCP servers the network trusts; others' offers are dropped."""
 
     # The console pads the list with empty strings:
@@ -59,21 +59,21 @@ class DhcpGuarding(WriteModel):
     """The DHCP servers whose offers clients on the network may take."""
 
 
-class AddressRange(WriteModel):
+class AddressRange(Settings):
     start: IPv4Address
     """The range's first address."""
     stop: IPv4Address
     """The range's last address."""
 
 
-class PxeConfiguration(WriteModel):
+class PxeConfiguration(Settings):
     server_ip_address: IPv4Address
     """The address of the server clients boot from."""
     filename: str = Field(min_length=1)
     """The boot file clients ask that server for."""
 
 
-class DhcpRelay(WriteModel):
+class DhcpRelay(Settings):
     """DHCP requests are relayed to other servers."""
 
     mode: Literal["RELAY"]
@@ -81,7 +81,7 @@ class DhcpRelay(WriteModel):
     """The DHCP servers clients' requests are relayed to."""
 
 
-class DhcpServer(WriteModel):
+class DhcpServer(Settings):
     """The network's own DHCP server, as a switch runs it."""
 
     mode: Literal["SERVER"]
@@ -132,7 +132,7 @@ type GatewayDhcpConfiguration = Annotated[
 ]
 
 
-class AddressSelector(WriteModel):
+class AddressSelector(Settings):
     type: Literal["IP_ADDRESS"]
     value: IPv4Address
     """The address."""
@@ -147,7 +147,7 @@ type IpAddressSelector = Annotated[
 ]
 
 
-class AutoNatOutbound(WriteModel):
+class AutoNatOutbound(Settings):
     """Outbound traffic through a WAN takes the address the gateway picks."""
 
     type: Literal["AUTO"]
@@ -158,7 +158,7 @@ class AutoNatOutbound(WriteModel):
     all of them."""
 
 
-class StaticNatOutbound(WriteModel):
+class StaticNatOutbound(Settings):
     """Outbound traffic through a WAN takes one of the given addresses."""
 
     type: Literal["STATIC"]
@@ -173,7 +173,7 @@ type NatOutboundConfiguration = Annotated[
 ]
 
 
-class _Ipv4Configuration(WriteModel):
+class _Ipv4Configuration(Settings):
     auto_scale_enabled: bool
     """Whether the subnet resizes itself to the number of active DHCP
     leases."""
@@ -203,21 +203,21 @@ class GatewayIpv4Configuration(_Ipv4Configuration):
     with a static or PPPoE IPv4 connection."""
 
 
-class Ipv6SuffixRange(WriteModel):
+class Ipv6SuffixRange(Settings):
     start: IPv6Address
     """The suffix of the first address the DHCPv6 server hands out."""
     stop: IPv6Address
     """The suffix of the last address the DHCPv6 server hands out."""
 
 
-class Ipv6DhcpConfiguration(WriteModel):
+class Ipv6DhcpConfiguration(Settings):
     ip_address_suffix_range: Ipv6SuffixRange
     """The suffixes of the addresses the server hands out."""
     lease_time_seconds: int = _LEASE_TIME
     """How long a DHCPv6 lease lasts, in seconds."""
 
 
-class Ipv6ClientAddressAssignment(WriteModel):
+class Ipv6ClientAddressAssignment(Settings):
     slaac_enabled: bool
     """Whether clients may configure their own addresses (SLAAC). SLAAC,
     DHCPv6, or both must be on."""
@@ -226,12 +226,12 @@ class Ipv6ClientAddressAssignment(WriteModel):
     be on."""
 
 
-class RouterAdvertisement(WriteModel):
+class RouterAdvertisement(Settings):
     priority: Literal["LOW", "MEDIUM", "HIGH"]
     """The priority the gateway's router advertisements carry."""
 
 
-class _Ipv6Configuration(WriteModel):
+class _Ipv6Configuration(Settings):
     client_address_assignment: Ipv6ClientAddressAssignment
     """How clients get their IPv6 addresses."""
     additional_host_ip_subnets: tuple[IPv6Interface, ...] | None = None
@@ -267,17 +267,19 @@ type Ipv6Configuration = Annotated[
 ]
 
 
-# A network's own fields, by management type, as read and written.
+# A network's settings, by management type: what its details and its write
+# model share.
 
 
-class _Common(WriteModel):
+class _Common(Settings):
     name: str = Field(min_length=1)
     """The network's name."""
     enabled: bool
     """Whether the network is enabled."""
-    vlan_id: VlanId
-    """The network's VLAN ID: 1 for the site's default network, 2 or more for
-    any other."""
+    # A network the console made itself may have a VLAN ID a write refuses:
+    # spec/known-differences.toml, inter-vlan-routing-network.
+    vlan_id: AnyVlanId
+    """The network's VLAN ID."""
     dhcp_guarding: DhcpGuarding | None = None
     """DHCP guarding; without it, clients may take any DHCP server's
     offer."""
@@ -314,7 +316,13 @@ class _Gatewayed(_Routed):
 # What a create or an update sends.
 
 
-class GatewayNetworkWrite(_Gatewayed):
+class _NetworkWrite(WriteModel):
+    vlan_id: VlanId
+    """The network's VLAN ID: 1 for the site's default network, 2 or more for
+    any other."""
+
+
+class GatewayNetworkWrite(_NetworkWrite, _Gatewayed):
     """A network the site's gateway manages: it routes the network and can
     serve it DHCP."""
 
@@ -324,13 +332,13 @@ class GatewayNetworkWrite(_Gatewayed):
     site's mDNS setting decides."""
 
 
-class SwitchNetworkWrite(_Switched):
+class SwitchNetworkWrite(_NetworkWrite, _Switched):
     """A network a layer 3 switch manages."""
 
     management: Literal["SWITCH"] = "SWITCH"
 
 
-class UnmanagedNetworkWrite(_Common):
+class UnmanagedNetworkWrite(_NetworkWrite, _Common):
     """A VLAN nothing in UniFi routes."""
 
     management: Literal["UNMANAGED"] = "UNMANAGED"
@@ -342,7 +350,7 @@ type NetworkWrite = Annotated[
 ]
 
 
-# What a get returns: what was written, and what the console keeps itself.
+# What a get returns: a network's settings, and what the console keeps itself.
 
 
 class _Read(Payload):
@@ -379,13 +387,8 @@ def _project[W: WriteModel](network: BaseModel, write: type[W]) -> W:
         ) from None
 
 
-# A network the console made itself may have a VLAN ID a write refuses:
-# spec/known-differences.toml, inter-vlan-routing-network.
-
-
 class GatewayNetwork(_Gatewayed, _Read):
     management: Literal["GATEWAY"]
-    vlan_id: AnyVlanId
     mdns_forwarding_enabled: bool
 
     def as_write(self) -> GatewayNetworkWrite:
@@ -395,7 +398,6 @@ class GatewayNetwork(_Gatewayed, _Read):
 
 class SwitchNetwork(_Switched, _Read):
     management: Literal["SWITCH"]
-    vlan_id: AnyVlanId
 
     def as_write(self) -> SwitchNetworkWrite:
         """What an update would send to keep the network as it is."""
@@ -404,7 +406,6 @@ class SwitchNetwork(_Switched, _Read):
 
 class UnmanagedNetwork(_Common, _Read):
     management: Literal["UNMANAGED"]
-    vlan_id: AnyVlanId
 
     def as_write(self) -> UnmanagedNetworkWrite:
         """What an update would send to keep the network as it is."""

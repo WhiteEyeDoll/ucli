@@ -3,12 +3,16 @@
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from ucli.models import Payload, Record, VlanId, WriteModel
+from ucli.models import Payload, Record, Settings, VlanId, WriteModel
 
 
-class Part(WriteModel):
+class Part(Settings):
     vlan_id: VlanId
     comment: str | None = None
+
+
+class PartWrite(Part, WriteModel):
+    pass
 
 
 class Resource(Payload):
@@ -42,8 +46,11 @@ def test_a_payload_built_in_python_refuses_an_unknown_field() -> None:
 
 
 def test_the_wire_form_uses_the_apis_names_and_leaves_out_absent_fields() -> None:
-    assert Part(vlan_id=10).to_wire() == {"vlanId": 10}
-    assert Part(vlan_id=10, comment="lab").to_wire() == {"vlanId": 10, "comment": "lab"}
+    assert PartWrite(vlan_id=10).to_wire() == {"vlanId": 10}
+    assert PartWrite(vlan_id=10, comment="lab").to_wire() == {
+        "vlanId": 10,
+        "comment": "lab",
+    }
 
 
 @pytest.mark.parametrize(

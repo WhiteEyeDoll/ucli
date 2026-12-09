@@ -1,7 +1,7 @@
 """What ruff cannot check of the conventions on models
-(docs/conventions.md#pydantic): every model subclasses a shared base, only
-the bases configure pydantic, and every field a write model sends says what
-it is."""
+(docs/conventions.md#pydantic): every model subclasses a shared base, no
+model is both read and written, only the bases configure pydantic, and every
+setting says what it is."""
 
 import ast
 import importlib
@@ -13,10 +13,10 @@ from pydantic import BaseModel
 
 import ucli
 from tests.support.imports import ucli_modules
-from ucli.models import Payload, Record, WriteModel
+from ucli.models import Payload, Record, Settings, WriteModel
 
 PACKAGE = Path(ucli.__file__).parent
-BASES = (Record, Payload, WriteModel)
+BASES = (Record, Payload, Settings)
 
 
 def _models() -> list[type[BaseModel]]:
@@ -35,15 +35,23 @@ def test_every_model_subclasses_a_shared_base() -> None:
     assert [model for model in models if not issubclass(model, BASES)] == []
 
 
-def test_every_field_a_write_model_sends_is_described() -> None:
+def test_no_model_is_both_read_and_written() -> None:
+    # A resource's details and its write model share settings, not a role.
+    assert [
+        model
+        for model in _models()
+        if issubclass(model, Payload) and issubclass(model, WriteModel)
+    ] == []
+
+
+def test_every_setting_is_described() -> None:
     # A field fixed to one value, such as a network's management type, says
-    # nothing a create's template does not show already. A network's details
-    # combine a write model's fields with what the console keeps, and are
-    # never a template.
+    # nothing a create's template does not show already. A resource's details
+    # add what the console keeps to its settings, and are never a template.
     undescribed = [
         f"{model.__name__}.{name}"
         for model in _models()
-        if issubclass(model, WriteModel) and not issubclass(model, Payload)
+        if issubclass(model, Settings) and not issubclass(model, Payload)
         for name, field in model.model_fields.items()
         if not field.description
         and not (

@@ -23,7 +23,7 @@ from pydantic.fields import FieldInfo
 from tests.support.imports import ucli_modules
 from ucli.client import ApplicationInfo
 from ucli.filters import Filterable
-from ucli.models import Payload, WriteModel
+from ucli.models import Payload, Settings, WriteModel
 from ucli.resources import networks
 from ucli.resources.sites import SITE_FILTERS, Site
 from ucli.transport import Page
@@ -205,8 +205,8 @@ def test_every_model_is_checked_against_the_specification() -> None:
         for module in map(importlib.import_module, ucli_modules())
         for _, member in inspect.getmembers(module, inspect.isclass)
         if member.__module__ == module.__name__
-        and issubclass(member, Payload | WriteModel)
-        and member not in {Payload, WriteModel, Page}
+        and issubclass(member, Payload | Settings)
+        and member not in {Payload, Settings, WriteModel, Page}
         and not member.__name__.startswith("_")
     }
 

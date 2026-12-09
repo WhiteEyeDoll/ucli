@@ -27,15 +27,16 @@ Parse what comes from outside, a response body, a file, an option, once, at the 
 - **Config comes from a shared base** in `ucli/models.py`; do not write a `ConfigDict` on an individual model. Every base sets `hide_input_in_errors=True`, so a validation error never echoes what was sent or typed, and `frozen=True`.
   - `Record`: ucli's own records. `extra="forbid"`, `strict=True`.
   - `Payload`: what the API returns. The transport parses a response keeping unknown fields aside at every depth, and `unknown_fields()` reports them, so a newer console can still be read ([why](design/client.md#models)); built in Python, a payload refuses one.
-  - `WriteModel`: what a create or update sends, and a part of a resource that is both read and written, such as a network's IPv4 configuration. `extra="forbid"`, because the caller wrote every field. Optional fields default to absent and are left out of the request; nothing defaults to a value the console would otherwise choose.
-  - `Payload` and `WriteModel` share one configuration, with `extra="forbid"` and wire names, so a model may combine their fields, as a network's details combine its write model's with what the console keeps.
+  - `Settings`: what of a resource a user sets, with neither role of its own: the fields a resource's details and its write model share, and a part of a resource both read and written, such as a network's IPv4 configuration. A setting takes any value the console may hold. Optional settings default to absent; nothing defaults to a value the console would otherwise choose.
+  - `WriteModel`: what a create or update sends, a kind of `Settings` with `to_wire()`, which leaves absent settings out of the request. It narrows a setting a write cannot send, such as a VLAN ID above 4009. `extra="forbid"`, because the caller wrote every field.
+  - `Payload`, `Settings`, and `WriteModel` share one configuration, with `extra="forbid"` and wire names. A resource's details combine its settings with `Payload`, and its write model combines them with `WriteModel`; no model is both a payload and a write model.
 - **Wire names are aliases.** Fields are snake_case; the shared bases give them the API's camelCase as aliases, and serialize by alias.
 - **Validation lives on types.** Before writing a validator, use `Field` constraints, pydantic types, or an existing alias. A rule for more than one field becomes an `Annotated` alias with an `AfterValidator`. Use `field_validator` only for a rule specific to one field of one model, and `model_validator(mode="after")` only for invariants across fields. Validators never do I/O.
 - **A quirk is handled where it is parsed**, with a comment naming its entry in `spec/known-differences.toml`, such as the empty strings in `trustedDhcpServerIpAddresses`.
 - **One way in.** Call `model_validate` only on untrusted or unstructured input; trusted code constructs models with keyword arguments. Never build a dict just to validate it, and never `model_dump` a model to rebuild the same model.
 - **Discriminated unions** for resources whose shape depends on a field, such as a network's `management`, with one model per variant.
 - **Secrets** are `SecretStr`: an API key, a WiFi passphrase.
-- **A write model's field says what it is** in a docstring under it, which is its description and a `create` template's comment on it: from the API reference's description where it has one, corrected where the API behaves otherwise. A field fixed to one value, such as `management`, needs none.
+- **A setting says what it is** in a docstring under it, which is its description and a `create` template's comment on it: from the API reference's description where it has one, corrected where the API behaves otherwise. A field fixed to one value, such as `management`, needs none.
 
 ## Collections and primitives
 
@@ -114,5 +115,5 @@ Follow the [test-suite guide](testing.md). In addition:
 - Ruff bans dataclasses, pydantic dataclasses, `SkipValidation`, `NamedTuple`, `TypedDict`, `namedtuple`, and `enum` (`TID251`), and limits complexity (`C901`), statements (`PLR0915`), arguments (`PLR0913`), and positional arguments (`PLR0917`).
 - pylint runs one check, `duplicate-code`, over every Python file.
 - The architecture tests (`tests/test_architecture.py`) read every import from the source: no library package imports a front end, Typer, Click, or Rich, and no module imports another by a computed name.
-- The conventions tests (`tests/test_conventions.py`) check what ruff cannot: every model subclasses a shared base, nothing outside `ucli/models.py` names `ConfigDict` or `model_config`, nothing names `arbitrary_types_allowed`, and every field a write model sends is described.
+- The conventions tests (`tests/test_conventions.py`) check what ruff cannot: every model subclasses a shared base, nothing outside `ucli/models.py` names `ConfigDict` or `model_config`, nothing names `arbitrary_types_allowed`, no model is both a payload and a write model, and every setting is described.
 - Reviewers check the rest by hand.

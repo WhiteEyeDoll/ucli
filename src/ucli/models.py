@@ -23,10 +23,9 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-# Payloads and write models share one configuration, so a part of a resource
-# that is both read and written, such as a network's IPv4 configuration, is
-# one model. A field's docstring is its description, which a create's
-# template shows.
+# Every model under the API's wire names has one configuration, so settings
+# combine with either role. A field's docstring is its description, which a
+# create's template shows.
 _WIRE = ConfigDict(
     use_attribute_docstrings=True,
     alias_generator=to_camel,
@@ -67,16 +66,28 @@ class Payload(BaseModel):
         return tuple(_unknown(self, ""))
 
 
-class WriteModel(BaseModel):
-    """What a create or an update sends, under the API's wire names, and the
-    parts of a resource that are both read and written.
+class Settings(BaseModel):
+    """What of a resource a user sets, under the API's wire names, with
+    neither role of its own: the fields a resource's details and its write
+    model share, and a part of a resource both read and written, such as a
+    network's IPv4 configuration.
 
-    Every field is the caller's: an unknown one is refused. An optional field
-    defaults to absent and is left out of the request, so the console applies
-    its own default instead of one ucli would invent.
+    A resource's details combine its settings with ``Payload``, its write
+    model with ``WriteModel``; no model is both. A setting takes any value
+    the console may hold; a write model narrows one a write cannot send. An
+    optional setting defaults to absent, which a write leaves out, so the
+    console applies its own default instead of one ucli would invent.
     """
 
     model_config = _WIRE
+
+
+class WriteModel(Settings):
+    """What a create or an update sends: a resource's settings, and nothing
+    the console keeps itself.
+
+    Every field is the caller's: an unknown one is refused.
+    """
 
     def to_wire(self) -> dict[str, object]:
         """The request body: wire names, JSON values, absent fields left out."""

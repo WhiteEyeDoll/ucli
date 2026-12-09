@@ -41,7 +41,7 @@ Paths are under `src/ucli/`.
 | Path | Owns | Does not own |
 | ---- | ---- | ------------ |
 | `errors.py` | `UcliError` and its subclasses, each with a code | Wording for a terminal |
-| `models.py` | The shared model bases (`Record`, `Payload`, `WriteModel`) and the value types resources share, such as an IP address or a VLAN ID | A resource's own models |
+| `models.py` | The shared model bases (`Record`, `Payload`, `Settings`, `WriteModel`) and the value types resources share, such as an IP address or a VLAN ID | A resource's own models |
 | `transport.py` | One asynchronous HTTP session to one console: the base URL, the `X-API-KEY` header, TLS verification, timeouts, the one retry of a read, JSON decoding, translating error responses into `ApiError`, and fetching a list endpoint's pages | What a resource's paths or bodies mean |
 | `filters.py` | Filter expressions: the tree, its rendering to the API's syntax, the parser from that syntax, and checking an expression against what a resource allows | Which properties a resource filters by |
 | `resources/<name>.py` | One API resource, such as `networks.py`: its read and write models, its filterable properties, and its operations, as methods over the transport | HTTP, presentation |

@@ -15,7 +15,8 @@ Code, CLI output, and documents use these terms with these meanings.
 | Resource | A kind of thing the API manages, such as networks; also the module and object ucli has for it. |
 | Summary | What a list returns for each item, such as `NetworkSummary`: fewer fields than a get returns. |
 | Details | What a get returns for one item, such as `Network`: everything the API shows of it. |
-| Write model | What a create or update sends, such as `NetworkWrite`. |
+| Settings | What of a resource a user sets, such as a network's name, VLAN ID, and IPv4 configuration: what its details and its write model share. |
+| Write model | What a create or update sends, such as `NetworkWrite`: a resource's settings, and nothing the console keeps. |
 | Wire name | A field's name in the API and in files, camelCase, such as `vlanId`; the Python name is snake_case, `vlan_id`. |
 | Management type | A network's `management`: `GATEWAY`, `SWITCH`, or `UNMANAGED`, deciding its shape. |
 | Filter | An expression in the API's filter syntax, such as `name.like('iot*')`; also its typed tree in `ucli.filters`. |

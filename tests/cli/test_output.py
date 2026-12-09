@@ -7,7 +7,7 @@ from pydantic import Field
 
 from ucli.cli.output import Fields, Table, flatten, render, text
 from ucli.cli.templates import template
-from ucli.models import WriteModel
+from ucli.models import Settings, WriteModel
 
 
 @pytest.mark.parametrize(
@@ -40,7 +40,7 @@ def test_tables_align_their_columns():
     assert render(Fields(rows=())) == ""
 
 
-class Inner(WriteModel):
+class Inner(Settings):
     """A part."""
 
     count: int = Field(ge=1)
