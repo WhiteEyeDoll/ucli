@@ -16,11 +16,11 @@ Arrows mean "uses".
 
 ```mermaid
 flowchart TD
-    CLI[ucli.cli: commands, prompts, editor, confirmation, rendering, exit statuses] --> Profiles[ucli.profiles: configuration file, profiles, credential storage]
-    CLI --> Client
+    CLI[ucli.cli: options, prompts, editor, confirmation wording, rendering, exit statuses] --> Application[ucli.application: configuration, profiles, credentials, consoles, resource files, confirmed changes]
     CLI --> Resources
     CLI --> Filters
-    Profiles --> Client
+    Application --> Client
+    Application --> Resources
     Client[ucli.client: Client, the entry point] --> Resources[ucli.resources: one module per API resource]
     Resources --> Transport[ucli.transport: HTTP, authentication, TLS, errors, pages]
     Resources --> Filters[ucli.filters: filter expressions]
@@ -30,9 +30,11 @@ flowchart TD
     Filters --> Errors
 ```
 
-The CLI is a front end: a package a person uses ucli through. Every other package is library code, and none imports a front end, Typer, Click, or Rich, so a terminal UI could be a front end of its own. `tests/test_architecture.py` enforces this from the source and lists the front ends in one place, `FRONT_ENDS`.
+The CLI is a front end: a package a person uses ucli through. Every other package is library code, and none imports a front end, Typer, Click, or Rich, so a terminal UI could be a front end of its own.
 
-`ucli.profiles` is library code that front ends share, not part of the documented library API in v0.1: a program may build a `Client` from its own settings instead.
+`ucli.application` is the application layer every front end shares: what a front end would otherwise repeat, such as which profile and site a command uses, how a file holding a resource is read, and the steps of a confirmed change. What only a front end can do, asking a person or running their editor, reaches it as a callback, which it runs in a worker thread. A front end opens a console only through it, never a `Client` of its own, and reads the resources' models and calls their operations on the console it opened. The application layer is library code, not part of the documented library API in v0.1: a program may build a `Client` from its own settings instead.
+
+`tests/test_architecture.py` enforces all of this from the source, and lists the front ends in one place, `FRONT_ENDS`.
 
 ## Packages
 
@@ -45,10 +47,10 @@ Paths are under `src/ucli/`.
 | `transport.py` | One asynchronous HTTP session to one console: the base URL, the `X-API-KEY` header, TLS verification, timeouts, the one retry of a read, JSON decoding, translating error responses into `ApiError`, and fetching a list endpoint's pages | What a resource's paths or bodies mean |
 | `filters.py` | Filter expressions: the tree, its rendering to the API's syntax, the parser from that syntax, and checking an expression against what a resource allows | Which properties a resource filters by |
 | `resources/<name>.py` | One API resource, such as `networks.py`: its read and write models, its filterable properties, and its operations, as methods over the transport | HTTP, presentation |
-| `resources/listing.py` | What every list endpoint offers, which each resource builds on: `list`, filtered and limited, and `find` by name | A resource's paths and models |
+| `resources/listing.py` | What every list endpoint offers, which each resource builds on: `list`, filtered and limited, `find` by name, and `resolve` of a name or ID | A resource's paths and models |
 | `client.py` | `Client`, which opens the transport and hands out resources | Configuration files, credentials |
-| `profiles/` | The configuration file and its profiles, credential storage in the keyring or a private file, environment overrides, and building a `Client` from a profile | Prompts, rendering, options |
-| `cli/` | Commands and options, prompts, the editor, confirmation, rendering, error codes and exit statuses, and the event loop each command runs the library in | HTTP, the API's paths, the configuration file's format |
+| `application/` | What every front end shares, one module each: ucli's private files and the YAML they hold (`files.py`); the configuration file (`config.py`); API keys in the keyring or a private file (`credentials.py`); saved profiles, environment overrides, and the connection a command uses (`profiles.py`); adding a console, with its certificate and default site, and checking one (`connecting.py`); opening a console and resolving its site (`console.py`); a resource as a file holds it, and `--set`'s field paths (`documents.py`); and creating, changing, and deleting, confirmed (`changes.py`) | Prompts, the editor, rendering, options, exit statuses |
+| `cli/` | Commands and options, prompts, the editor, the wording of a confirmation, create templates, rendering, error codes and exit statuses, and the event loop each command runs the application in | HTTP, the API's paths, opening a console, the configuration file's and a resource file's formats, the steps of a change |
 
 ## Rules that cross every layer
 

@@ -2,19 +2,17 @@
 
 Tables are chosen columns, laid out the same at a terminal and in a pipe,
 and are not a contract. JSON and YAML hold the API's own shapes, under its
-wire names, and are.
+wire names, as a file holds them (``ucli.application.documents``), and are.
 """
 
 import json
 from collections.abc import Iterator, Mapping, Sequence
-from typing import Literal, get_args, get_origin
 
 import typer
-from pydantic import BaseModel
 
+from ucli.application.config import OutputFormat
+from ucli.application.files import dump_yaml
 from ucli.models import Record
-from ucli.profiles.config import OutputFormat
-from ucli.profiles.files import dump_yaml
 
 _GAP = "  "
 
@@ -33,22 +31,6 @@ class Fields(Record):
 
 
 type View = Table | Fields
-
-
-def document(model: BaseModel) -> dict[str, object]:
-    """``model`` as JSON and YAML show it: wire names, absent fields left
-    out, and a field with one possible value, such as a network's
-    ``management``, first, since it decides the others."""
-    wire = model.model_dump(mode="json", exclude_none=True)
-    fixed = {
-        field.alias or name
-        for name, field in type(model).model_fields.items()
-        if get_origin(field.annotation) is Literal
-        and len(get_args(field.annotation)) == 1
-    }
-    return {key: wire[key] for key in wire if key in fixed} | {
-        key: wire[key] for key in wire if key not in fixed
-    }
 
 
 def show(output: OutputFormat, data: object, *views: View) -> None:

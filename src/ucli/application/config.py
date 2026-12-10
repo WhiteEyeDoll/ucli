@@ -20,9 +20,9 @@ from typing import Annotated, Literal
 
 from pydantic import Field, PositiveFloat, ValidationError
 
+from ucli.application.files import dump_yaml, parse_yaml, read_text, write_private
 from ucli.errors import ConfigurationError
 from ucli.models import ReadOnlyMap, Record, empty_map, problems
-from ucli.profiles.files import dump_yaml, parse_yaml, read_text, write_private
 
 CONFIG_FILENAME = "config.yaml"
 

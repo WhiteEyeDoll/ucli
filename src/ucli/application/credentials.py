@@ -20,16 +20,16 @@ from keyring.backends import SecretService, kwallet, libsecret, macOS
 from keyring.backends.chainer import ChainerBackend
 from pydantic import Field, SecretStr
 
-from ucli.errors import ConfigurationError
-from ucli.models import ReadOnlyMap, Record, empty_map
-from ucli.profiles.config import CredentialStore, ProfileName
-from ucli.profiles.files import (
+from ucli.application.config import CredentialStore, ProfileName
+from ucli.application.files import (
     OPEN_TO_OTHERS,
     dump_yaml,
     parse_yaml,
     read_text,
     write_private,
 )
+from ucli.errors import ConfigurationError
+from ucli.models import ReadOnlyMap, Record, empty_map
 
 KEYRING_SERVICE = "ucli"
 CREDENTIALS_FILENAME = "credentials.yaml"

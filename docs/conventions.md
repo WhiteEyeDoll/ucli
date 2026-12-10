@@ -54,8 +54,8 @@ Each package does its own job and only that; the [architecture](design/architect
 - **The transport** owns HTTP: the session, authentication, TLS, timeouts, decoding, error translation, and reading pages. It knows no resource.
 - **A resource** owns its paths, its models, and its filterable properties, and is the only code that names them.
 - **Filtering** owns the expression syntax: parsing, rendering, quoting, and checking an expression against a resource's declaration.
-- **Profiles** own the configuration and credential files and building a client from a profile. They prompt and print nothing: what only a front end can do reaches them as a callback or an argument.
-- **The CLI** owns options, prompts, the editor, confirmation, rendering, and exit statuses. It reaches the API only through the library and never repeats one of its rules.
+- **The application layer** owns what every front end does the same: the configuration and credential files, choosing a connection, adding a console, opening one and resolving the site a command works on, the resource file format, and the steps of a create, an edit, and a delete. It prompts and prints nothing: what only a front end can do, asking a person or running their editor, reaches it as a callback.
+- **The CLI** owns options, prompts, the editor, the wording of a confirmation, rendering, and exit statuses. It opens consoles and changes resources only through the application layer, and never repeats one of its rules.
 - **One rule, one owner.** A rule is implemented and worded in exactly one place; anything else that needs it calls the owner.
 - **The test.** Each package's tests show its responsibility without the others' internals: resource tests run against a local fake of the API, and CLI tests against the same fake, through the library, with a scripted terminal. A second fake, of the resources, would repeat the fake API's behaviour and could drift from it. A test that needs another package's internals points to a leak.
 

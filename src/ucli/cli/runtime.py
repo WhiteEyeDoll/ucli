@@ -17,11 +17,12 @@ from typing import Protocol
 import httpx
 import typer
 
+from ucli.application.connecting import CertificateReader
+from ucli.application.credentials import Keyring, system_keyring
+from ucli.application.files import config_directory
+from ucli.application.profiles import Profiles
 from ucli.errors import UcliError
-from ucli.profiles.credentials import Keyring, system_keyring
-from ucli.profiles.files import config_directory
-from ucli.profiles.saved import Profiles
-from ucli.transport import PresentedCertificate, presented_certificate
+from ucli.transport import presented_certificate
 
 DEFAULT_EDITOR = "vi"
 
@@ -49,17 +50,6 @@ class Terminal(Protocol):
     def read_input(self) -> str:
         """All of standard input."""
         ...
-
-
-class CertificateReader(Protocol):
-    """``presented_certificate``, or a test's stand-in for it."""
-
-    async def __call__(
-        self,
-        url: str,
-        *,
-        timeout: float,  # noqa: ASYNC109 - presented_certificate's
-    ) -> PresentedCertificate: ...
 
 
 class SystemTerminal(Terminal):

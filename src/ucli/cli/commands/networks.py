@@ -12,20 +12,24 @@ from typing import Annotated
 import typer
 from pydantic import TypeAdapter
 
-from ucli.cli.completion import complete_networks
-from ucli.cli.editing import (
+from ucli.application import changes
+from ucli.application.documents import (
     as_yaml,
-    confirm,
-    difference,
+    document,
     document_of,
-    edited,
     parsed,
-    read_file,
-    require_confirmation,
     with_settings,
 )
-from ucli.cli.invocation import Invocation, as_id, current
-from ucli.cli.output import Table, document, flatten, render, show, text
+from ucli.cli.completion import complete_networks
+from ucli.cli.editing import (
+    confirm,
+    difference,
+    edited,
+    read_file,
+    require_confirmation,
+)
+from ucli.cli.invocation import Invocation, current
+from ucli.cli.output import Table, flatten, render, show, text
 from ucli.cli.templates import template
 from ucli.errors import InputError, UcliError
 from ucli.filters import parse
@@ -33,9 +37,7 @@ from ucli.resources.networks import (
     KEPT_BY_CONSOLE,
     GatewayNetworkWrite,
     Network,
-    NetworkId,
     NetworkReferences,
-    Networks,
     NetworkSummary,
     NetworkWrite,
     SwitchNetworkWrite,
@@ -91,7 +93,8 @@ def list_(
     where = None if filter_text is None else parse(filter_text)
 
     async def listed() -> tuple[NetworkSummary, ...]:
-        async with invocation.networks() as networks:
+        async with invocation.console() as console:
+            networks = await console.networks()
             return await networks.list(where=where, limit=limit)
 
     summaries = asyncio.run(listed())
@@ -118,8 +121,9 @@ def get(context: typer.Context, network: NetworkArgument) -> None:
     invocation = current(context)
 
     async def got() -> Network:
-        async with invocation.networks() as networks:
-            return await networks.get(await _resolved(networks, network))
+        async with invocation.console() as console:
+            networks = await console.networks()
+            return await networks.get(await networks.resolve(network))
 
     _show_network(invocation, asyncio.run(got()))
 
@@ -130,8 +134,9 @@ def references(context: typer.Context, network: NetworkArgument) -> None:
     invocation = current(context)
 
     async def found() -> NetworkReferences:
-        async with invocation.networks() as networks:
-            return await networks.references(await _resolved(networks, network))
+        async with invocation.console() as console:
+            networks = await console.networks()
+            return await networks.references(await networks.resolve(network))
 
     shown = asyncio.run(found())
     show(invocation.output, document(shown), _references_table(shown))
@@ -149,11 +154,15 @@ def create(
         network = _drafted(invocation)
     else:
         network = _read(_document(read_file(invocation, file)))
-    confirm(invocation, as_yaml(network), yes=yes)
+
+    def confirmed(write: NetworkWrite) -> None:
+        confirm(invocation, as_yaml(write), yes=yes)
 
     async def created() -> Network:
-        async with invocation.networks() as networks:
-            return await networks.create(network)
+        async with invocation.console() as console:
+            return await changes.create(
+                await console.networks(), network, confirm=confirmed
+            )
 
     _show_network(invocation, asyncio.run(created()))
 
@@ -183,19 +192,21 @@ def edit(
         invocation.require_terminal("give the change with -f FILE or --set.")
     given = None if file is None else _document(read_file(invocation, file))
 
+    def made(now: NetworkWrite) -> NetworkWrite:
+        return _changed(invocation, now, given=given, settings=settings or ())
+
+    def confirmed(now: NetworkWrite, after: NetworkWrite) -> None:
+        confirm(invocation, difference(now, after), yes=yes)
+
     async def changed() -> Network | None:
-        async with invocation.networks() as networks:
-            network_id = await _resolved(networks, network)
-            now = (await networks.get(network_id)).as_write()
-            after = await asyncio.to_thread(
-                _changed, invocation, now, given=given, settings=settings or ()
+        async with invocation.console() as console:
+            networks = await console.networks()
+            return await changes.change(
+                networks,
+                await networks.resolve(network),
+                changed=made,
+                confirm=confirmed,
             )
-            if after == now:
-                return None
-            await asyncio.to_thread(
-                confirm, invocation, difference(now, after), yes=yes
-            )
-            return await networks.update(network_id, after)
 
     result = asyncio.run(changed())
     if result is None:
@@ -212,27 +223,19 @@ def delete(
     invocation = current(context)
     require_confirmation(invocation, yes=yes)
 
-    async def deleted() -> str:
-        async with invocation.networks() as networks:
-            network_id = await _resolved(networks, network)
-            shown = await networks.get(network_id)
+    async def deleted() -> Network:
+        async with invocation.console() as console:
+            networks = await console.networks()
+            network_id = await networks.resolve(network)
             referring = await networks.references(network_id)
-            await asyncio.to_thread(
-                _confirm_deletion, invocation, shown, referring, yes=yes
-            )
-            await networks.delete(network_id)
-            return shown.name
 
-    name = asyncio.run(deleted())
-    typer.echo(f"Deleted the network '{name}'.", err=True)
+            def confirmed(shown: Network) -> None:
+                _confirm_deletion(invocation, shown, referring, yes=yes)
 
+            return await changes.delete(networks, network_id, confirm=confirmed)
 
-async def _resolved(networks: Networks, reference: str) -> NetworkId:
-    """The ID of the network ``reference`` names, by ID or name."""
-    identified = as_id(reference)
-    if identified is not None:
-        return identified
-    return (await networks.find(reference)).id
+    gone = asyncio.run(deleted())
+    typer.echo(f"Deleted the network '{gone.name}'.", err=True)
 
 
 def _read(document: dict[str, object]) -> NetworkWrite:

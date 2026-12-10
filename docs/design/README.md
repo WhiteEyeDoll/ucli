@@ -10,7 +10,7 @@ These documents describe how ucli is built and why. ucli is a Python client libr
 
 | Document | Answers |
 | -------- | ------- |
-| [Architecture](architecture.md) | Which package owns the transport, the models, filtering, profiles and credentials, and the terminal? Which may import which? |
+| [Architecture](architecture.md) | Which package owns the transport, the models, filtering, the application layer front ends share, and the terminal? Which may import which? |
 | [Client library](client.md) | How a program talks to a console: the client, resources, models, pagination, filtering, errors, and the API version ucli targets |
 | [Command line](cli.md) | The commands, profiles and credentials, input, output, confirmation, and exit statuses |
 

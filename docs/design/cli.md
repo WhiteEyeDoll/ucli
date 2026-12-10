@@ -31,7 +31,7 @@ Each command parses its options, then runs what it asks of the [asynchronous lib
 
 ### Referring to resources
 
-`NETWORK` and `SITE` take an ID or a name: what reads as a UUID is an ID, and anything else a name, which the library's [`find`](client.md#using-it) resolves: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+`NETWORK` and `SITE` take an ID or a name, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
 
 ### Shell completion
 

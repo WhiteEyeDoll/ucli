@@ -14,9 +14,9 @@ from tests.support.keyring import MemoryKeyring
 from tests.support.snapshots import render_result
 from tests.support.terminal import ScriptedTerminal
 from tests.support.tls import CONSOLE_CERTIFICATE
+from ucli.application.credentials import KEYRING_SERVICE
+from ucli.application.profiles import NewProfile
 from ucli.cli.runtime import Runtime
-from ucli.profiles.credentials import KEYRING_SERVICE
-from ucli.profiles.saved import NewProfile
 from ucli.transport import PresentedCertificate, fingerprint
 
 LAB = UUID("00000000-0000-4000-8000-0000000000b2")

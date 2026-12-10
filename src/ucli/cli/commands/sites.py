@@ -1,11 +1,13 @@
 """``ucli sites``: the console's sites."""
 
 import asyncio
+from collections.abc import Sequence
 
 import typer
 
+from ucli.application.documents import document
 from ucli.cli.invocation import Invocation, current
-from ucli.cli.output import Table, document, show
+from ucli.cli.output import Table, show
 from ucli.resources.sites import Site
 
 app = typer.Typer(help="The console's sites.", no_args_is_help=True)
@@ -20,11 +22,11 @@ def list_(context: typer.Context) -> None:
 
 
 async def _sites(invocation: Invocation) -> tuple[Site, ...]:
-    async with invocation.client(invocation.connection()) as client:
-        return await client.sites.list()
+    async with invocation.console() as console:
+        return await console.client.sites.list()
 
 
-def sites_table(sites: tuple[Site, ...]) -> Table:
+def sites_table(sites: Sequence[Site]) -> Table:
     """Sites as ``sites list`` and ``profile check`` print them."""
     return Table(
         columns=("NAME", "REFERENCE", "ID"),

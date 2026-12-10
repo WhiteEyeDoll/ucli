@@ -5,8 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from ucli.errors import ConfigurationError
-from ucli.profiles.files import (
+from ucli.application.files import (
     OPEN_TO_OTHERS,
     config_directory,
     parse_yaml,
@@ -14,6 +13,7 @@ from ucli.profiles.files import (
     remove,
     write_private,
 )
+from ucli.errors import ConfigurationError
 
 
 def test_the_directory_follows_xdg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

@@ -1,6 +1,8 @@
 """What every list endpoint offers: listing, filtered or not, and finding one
-item by name. Each resource's operations build on it, so all of them list and
-find the same way."""
+item by name or ID. Each resource's operations build on it, so all of them
+list, find, and resolve the same way."""
+
+from uuid import UUID
 
 from pydantic import TypeAdapter
 
@@ -57,6 +59,15 @@ class Listing[S: Identified]:
                 ids=ids,
             )
         return matches[0]
+
+    async def resolve(self, reference: str) -> UUID:
+        """The ID of the item ``reference`` names: what reads as a UUID is
+        an ID, given back as it is, without a request; anything else is a
+        name, which ``find`` finds."""
+        try:
+            return UUID(reference)
+        except ValueError:
+            return (await self.find(reference)).id
 
     def _named(self, name: str) -> Expression:
         """What an item named ``name`` matches."""

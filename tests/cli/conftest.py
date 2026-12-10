@@ -11,9 +11,9 @@ from tests.support.fake_api import API_KEY, URL, FakeApi
 from tests.support.keyring import MemoryKeyring
 from tests.support.terminal import ScriptedTerminal
 from tests.support.tls import CONSOLE_CERTIFICATE
+from ucli.application.profiles import NewProfile
 from ucli.cli.main import app
 from ucli.cli.runtime import Runtime
-from ucli.profiles.saved import NewProfile
 from ucli.transport import PresentedCertificate
 
 type Ucli = Callable[..., Result]

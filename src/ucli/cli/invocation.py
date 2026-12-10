@@ -1,22 +1,16 @@
 """One run of the CLI: its runtime and global options, and what commands
-share: the connection, the site, and running the library's coroutines."""
+share: the connection, and the console they work on."""
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from uuid import UUID
 
 import typer
 
+from ucli.application.config import OutputFormat
+from ucli.application.console import Console, opened
+from ucli.application.profiles import Connection
 from ucli.cli.runtime import Runtime
-from ucli.client import Client
 from ucli.errors import ConfigurationError, InputError
-from ucli.profiles.config import OutputFormat
-from ucli.profiles.saved import Connection
-from ucli.resources.networks import Networks
-from ucli.resources.sites import SiteId
-
-DEFAULT_SITE = "default"
-"""The site every console has, used when nothing names another."""
 
 
 class Invocation:
@@ -54,26 +48,14 @@ class Invocation:
             self.profile, self.runtime.environment
         )
 
-    def client(self, connection: Connection) -> Client:
-        """A client of ``connection``'s console."""
-        return connection.client(http=self.runtime.http)
-
-    async def site_id(self, client: Client, connection: Connection) -> SiteId:
-        """The site ``--site`` names, by ID or name, else the connection's,
-        else ``default``."""
-        reference = self.site or connection.site or DEFAULT_SITE
-        identified = as_id(reference)
-        if identified is not None:
-            return identified
-        return (await client.sites.find(reference)).id
-
     @asynccontextmanager
-    async def networks(self) -> AsyncGenerator[Networks]:
-        """The networks of the site the command works on, over a client
-        that closes on leaving."""
-        connection = self.connection()
-        async with self.client(connection) as client:
-            yield client.networks(await self.site_id(client, connection))
+    async def console(self) -> AsyncGenerator[Console]:
+        """The console the command works on, with ``--site``'s site, open
+        until the block ends."""
+        async with opened(
+            self.connection(), site=self.site, http=self.runtime.http
+        ) as console:
+            yield console
 
     def require_terminal(self, instead: str) -> None:
         """Refuse to go on without someone to answer; ``instead`` says what
@@ -88,11 +70,3 @@ def current(context: typer.Context) -> Invocation:
     if invocation is None:
         raise RuntimeError("The root command sets up the invocation first.")
     return invocation
-
-
-def as_id(reference: str) -> UUID | None:
-    """The ID ``reference`` is, when it is one; a name otherwise."""
-    try:
-        return UUID(reference)
-    except ValueError:
-        return None

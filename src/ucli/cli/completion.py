@@ -28,8 +28,8 @@ def complete_sites(context: typer.Context, incomplete: str) -> list[str]:
     """The names of the sites that start with ``incomplete``."""
 
     async def names(invocation: Invocation) -> list[str]:
-        async with invocation.client(invocation.connection()) as client:
-            return [site.name for site in await client.sites.list()]
+        async with invocation.console() as console:
+            return [site.name for site in await console.client.sites.list()]
 
     return _starting(_asked(context, names), incomplete)
 
@@ -38,7 +38,8 @@ def complete_networks(context: typer.Context, incomplete: str) -> list[str]:
     """The names of the site's networks that start with ``incomplete``."""
 
     async def names(invocation: Invocation) -> list[str]:
-        async with invocation.networks() as networks:
+        async with invocation.console() as console:
+            networks = await console.networks()
             return [network.name for network in await networks.list()]
 
     return _starting(_asked(context, names), incomplete)

@@ -6,13 +6,13 @@ from typing import Annotated
 
 import typer
 
+from ucli.application.config import OutputFormat
 from ucli.cli.commands import networks, profile, sites
 from ucli.cli.completion import complete_profiles, complete_sites
 from ucli.cli.failures import UcliGroup
 from ucli.cli.invocation import Invocation
 from ucli.cli.release import describe
 from ucli.cli.runtime import Runtime
-from ucli.profiles.config import OutputFormat
 
 
 def _show_version(value: bool) -> None:

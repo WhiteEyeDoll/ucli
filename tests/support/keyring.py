@@ -1,6 +1,6 @@
-"""An in-memory keyring, typed as what ``ucli.profiles`` uses of one."""
+"""An in-memory keyring, typed as what ``ucli.application`` uses of one."""
 
-from ucli.profiles.credentials import Keyring
+from ucli.application.credentials import Keyring
 
 
 class MemoryKeyring(Keyring):

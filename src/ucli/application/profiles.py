@@ -8,10 +8,7 @@ from pathlib import Path
 import httpx
 from pydantic import PositiveFloat, SecretStr, ValidationError
 
-from ucli.client import Client
-from ucli.errors import ConfigurationError
-from ucli.models import Record
-from ucli.profiles.config import (
+from ucli.application.config import (
     PROFILE_NAME_RULE,
     Config,
     ProfileName,
@@ -19,9 +16,12 @@ from ucli.profiles.config import (
     load_config,
     save_config,
 )
-from ucli.profiles.credentials import ApiKeys, Keyring
-from ucli.profiles.files import read_text, remove, write_private
-from ucli.transport import DEFAULT_TIMEOUT, Tls, Trust
+from ucli.application.credentials import ApiKeys, Keyring
+from ucli.application.files import read_text, remove, write_private
+from ucli.client import Client
+from ucli.errors import ConfigurationError
+from ucli.models import Record
+from ucli.transport import DEFAULT_TIMEOUT, Tls, Trust, fingerprint
 
 CERTIFICATES = "certificates"
 """The directory, in the configuration directory, of accepted certificates."""
@@ -42,6 +42,19 @@ class NewProfile(Record):
     site: str | None = None
     certificate: str | None = None
     timeout: PositiveFloat | None = None
+
+
+class ProfileDetails(Record):
+    """A saved profile as a front end shows it: ``fingerprint`` is the
+    accepted certificate's SHA-256 fingerprint."""
+
+    name: str
+    default: bool
+    url: str
+    site: str | None
+    certificate: str | None
+    fingerprint: str | None
+    timeout: float | None
 
 
 class Connection(Record):
@@ -108,6 +121,20 @@ class Profiles:
         if profile.certificate is None:
             return None
         return _certificate(self.directory / profile.certificate)
+
+    def details(self, name: str) -> ProfileDetails:
+        """The profile saved as ``name``, as a front end shows it."""
+        profile = self.get(name)
+        certificate = self.certificate(profile)
+        return ProfileDetails(
+            name=name,
+            default=self.config().default == name,
+            url=profile.url,
+            site=profile.site,
+            certificate=profile.certificate,
+            fingerprint=None if certificate is None else fingerprint(certificate),
+            timeout=profile.timeout,
+        )
 
     def add(self, name: str, profile: NewProfile) -> None:
         """Save ``profile`` as ``name``, its API key apart; the first profile

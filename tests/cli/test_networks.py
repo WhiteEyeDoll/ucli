@@ -238,7 +238,7 @@ class TestCreate:
         terminal.confirmations = [False]
         result = ucli("networks", "create", "-f", "-")
         assert result.exit_code == 1
-        assert api.requests == []
+        assert changes(api) == []
 
     @pytest.mark.parametrize("arguments", [(), ("-f", "-")])
     def test_without_a_terminal_or_yes_nothing_is_sent(

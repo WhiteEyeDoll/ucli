@@ -1,4 +1,4 @@
-"""Sites: listing them and finding one by name."""
+"""Sites: listing them, finding one by name, and resolving a name or ID."""
 
 from uuid import UUID
 
@@ -71,3 +71,12 @@ async def test_a_name_more_than_one_site_has_is_ambiguous(
 
     assert raised.value.ids == (str(api.sites[0]["id"]), str(OFFICE_ID))
     assert raised.value.message.startswith("2 sites are named 'default'; give one's ID")
+
+
+async def test_an_id_resolves_to_itself_unsent(client: Client, api: FakeApi) -> None:
+    assert await client.sites.resolve(str(OFFICE_ID)) == OFFICE_ID
+    assert api.requests == []
+
+
+async def test_a_name_resolves_to_the_id_of_what_it_names(client: Client) -> None:
+    assert await client.sites.resolve("office") == OFFICE_ID

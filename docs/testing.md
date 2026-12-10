@@ -43,7 +43,7 @@ Select tests by directory or name; there are no `unit` or `integration` markers.
 | Path | What it tests |
 | ---- | ------------- |
 | `tests/cli/` | The command-line front end, through Typer's test runner, against the fake API, a scripted terminal, and an in-memory keyring |
-| `tests/profiles/` | Profiles: the configuration and credential files, the keyring, and choosing a connection |
+| `tests/application/` | The application layer: the configuration and credential files, the keyring, choosing a connection, adding a console, the site a command works on, resource files, and confirmed changes, against the fake API |
 | `tests/resources/` | Each API resource's models and operations, against the fake API |
 | `tests/scripts/` | The release and install checks in `scripts/` |
 | `tests/support/` | Not tests: helpers the suites share, such as the import scanner, the snapshot format, and the fake API |

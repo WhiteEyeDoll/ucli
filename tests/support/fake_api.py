@@ -12,8 +12,11 @@ from fnmatch import fnmatchcase
 from uuid import UUID
 
 import httpx
+from pydantic import SecretStr
 
+from ucli.application.profiles import Connection
 from ucli.filters import Combination, Comparison, Expression, Negation, parse
+from ucli.transport import Tls
 
 API_KEY = "test-api-key"
 URL = "https://console.invalid"
@@ -23,6 +26,25 @@ NETWORK_IDS = UUID("00000000-0000-4000-8000-000000000100").int
 """Networks the fake creates are numbered from here: ...0101, ...0102."""
 
 type Wire = dict[str, object]
+
+
+def connection(
+    *,
+    profile: str | None = None,
+    site: str | None = None,
+    tls: Tls = "verify",
+    timeout: float = 10,
+) -> Connection:
+    """A connection to the fake console, as a profile or the environment
+    would give one."""
+    return Connection(
+        profile=profile,
+        url=URL,
+        api_key=SecretStr(API_KEY),
+        tls=tls,
+        timeout=timeout,
+        site=site,
+    )
 
 
 def site(name: str, reference: str, site_id: UUID = SITE_ID) -> Wire:

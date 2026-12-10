@@ -8,12 +8,12 @@ from keyring.backends import SecretService
 from keyring.backends.chainer import ChainerBackend
 from pydantic import SecretStr
 
-from tests.support.fake_api import API_KEY, URL
+from tests.support.fake_api import API_KEY, URL, connection
 from tests.support.keyring import MemoryKeyring
+from ucli.application.config import Config, SavedProfile, load_config, save_config
+from ucli.application.credentials import KEYRING_SERVICE, system_keyring
+from ucli.application.profiles import NewProfile, Profiles
 from ucli.errors import ConfigurationError
-from ucli.profiles.config import Config, SavedProfile, load_config, save_config
-from ucli.profiles.credentials import KEYRING_SERVICE, system_keyring
-from ucli.profiles.saved import Connection, NewProfile, Profiles
 from ucli.transport import DEFAULT_TIMEOUT, Trust
 
 PEM = "-----BEGIN CERTIFICATE-----\nnot checked here\n-----END CERTIFICATE-----\n"
@@ -68,14 +68,7 @@ def test_an_accepted_certificate_is_kept_beside_the_configuration(
 
 def test_a_profile_is_connected_as_saved(profiles: Profiles):
     profiles.add("home", new(site="default", timeout=10))
-    assert profiles.connection(None, {}) == Connection(
-        profile="home",
-        url=URL,
-        api_key=SecretStr(API_KEY),
-        tls="verify",
-        timeout=10,
-        site="default",
-    )
+    assert profiles.connection(None, {}) == connection(profile="home", site="default")
 
 
 def test_a_profile_without_a_timeout_gets_the_default(profiles: Profiles):
@@ -183,13 +176,8 @@ def test_the_environment_stands_in_for_a_profile(profiles: Profiles, tmp_path: P
         "UCLI_SITE": "default",
         "UCLI_CERTIFICATE": str(certificate),
     }
-    assert profiles.connection(None, environment) == Connection(
-        profile=None,
-        url=URL,
-        api_key=SecretStr(API_KEY),
-        tls=Trust(certificate=PEM),
-        timeout=DEFAULT_TIMEOUT,
-        site="default",
+    assert profiles.connection(None, environment) == connection(
+        tls=Trust(certificate=PEM), timeout=DEFAULT_TIMEOUT, site="default"
     )
 
 
