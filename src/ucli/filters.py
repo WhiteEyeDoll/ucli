@@ -10,7 +10,7 @@ has filters by one.
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal, NoReturn
@@ -36,6 +36,17 @@ type FilterFunction = Literal[
 type PropertyType = Literal[
     "STRING", "INTEGER", "DECIMAL", "TIMESTAMP", "BOOLEAN", "UUID"
 ]
+
+# The functions an endpoint's table most often allows together, for writing
+# its declaration; a row the groups do not fit lists its functions itself.
+EQUALITY: frozenset[FilterFunction] = frozenset({"eq", "ne", "in", "notIn"})
+"""Equal to, or one of, given values."""
+ORDER: frozenset[FilterFunction] = frozenset({"gt", "ge", "lt", "le"})
+"""Greater or less than a value."""
+NULLITY: frozenset[FilterFunction] = frozenset({"isNull", "isNotNull"})
+"""Absent or present."""
+LIKE: frozenset[FilterFunction] = frozenset({"like"})
+"""Matching a pattern."""
 
 # How many arguments each function takes: (fewest, most), None for no limit.
 _ARITY: dict[FilterFunction, tuple[int, int | None]] = {
@@ -195,7 +206,7 @@ class FilterProperty(Record):
 
 class Filterable(Record):
     """What one list endpoint can be filtered by: its table of filterable
-    properties in the API reference."""
+    properties in the API reference, one ``FilterProperty`` per row."""
 
     properties: tuple[FilterProperty, ...]
 
@@ -439,16 +450,3 @@ def _timestamp(text: str) -> datetime | None:
     except ValueError:
         return None
     return moment if moment.tzinfo is not None else None
-
-
-def filterable(
-    *properties: tuple[str, PropertyType, Iterable[FilterFunction]],
-) -> Filterable:
-    """A resource's filter declaration, one ``(name, type, functions)`` per
-    row of its endpoint's table."""
-    return Filterable(
-        properties=tuple(
-            FilterProperty(name=name, type=kind, functions=frozenset(functions))
-            for name, kind, functions in properties
-        )
-    )

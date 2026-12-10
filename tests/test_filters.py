@@ -11,24 +11,35 @@ from ucli.filters import (
     Combination,
     Comparison,
     Expression,
+    Filterable,
+    FilterProperty,
     FilterValue,
     Negation,
     field,
-    filterable,
     parse,
     render,
 )
 
 SOME_ID = UUID("6f2d1c1e-3b0a-4c55-9a52-0d1b8e7f4a10")
 
-NETWORKS = filterable(
-    ("name", "STRING", ("eq", "ne", "like", "in", "notIn")),
-    ("enabled", "BOOLEAN", ("eq", "ne")),
-    ("vlanId", "INTEGER", ("eq", "ne", "gt", "ge", "lt", "le", "in", "notIn")),
-    ("id", "UUID", ("eq", "ne", "in", "notIn")),
-    ("deviceId", "UUID", ("eq", "isNull", "isNotNull")),
-    ("rate", "DECIMAL", ("gt", "lt")),
-    ("createdAt", "TIMESTAMP", ("gt", "lt")),
+# An endpoint's table, with a property of each type, allowing what the
+# tests below use.
+SAMPLE = Filterable(
+    properties=(
+        FilterProperty(
+            name="name", type="STRING", functions=frozenset({"eq", "in", "like"})
+        ),
+        FilterProperty(
+            name="enabled", type="BOOLEAN", functions=frozenset({"eq", "ne"})
+        ),
+        FilterProperty(
+            name="vlanId", type="INTEGER", functions=frozenset({"eq", "in"})
+        ),
+        FilterProperty(name="id", type="UUID", functions=frozenset({"eq"})),
+        FilterProperty(name="deviceId", type="UUID", functions=frozenset({"isNull"})),
+        FilterProperty(name="rate", type="DECIMAL", functions=frozenset({"gt"})),
+        FilterProperty(name="createdAt", type="TIMESTAMP", functions=frozenset({"gt"})),
+    )
 )
 
 
@@ -188,7 +199,7 @@ def test_a_mistake_is_refused_with_its_position(
     ],
 )
 def test_check_accepts_what_the_endpoint_allows(expression: Expression) -> None:
-    NETWORKS.check(expression)
+    SAMPLE.check(expression)
 
 
 @pytest.mark.parametrize(
@@ -252,7 +263,7 @@ def test_check_refuses_what_the_endpoint_does_not_allow(
     expression: Expression, message: str
 ) -> None:
     with pytest.raises(FilterError) as raised:
-        NETWORKS.check(expression)
+        SAMPLE.check(expression)
 
     assert raised.value.message == message
     assert raised.value.position is None
@@ -260,7 +271,7 @@ def test_check_refuses_what_the_endpoint_does_not_allow(
 
 def test_check_looks_inside_combinations_and_negations() -> None:
     with pytest.raises(FilterError, match="colour"):
-        NETWORKS.check(field("name").eq("x") & ~(field("colour").eq("red")))
+        SAMPLE.check(field("name").eq("x") & ~(field("colour").eq("red")))
 
 
 def test_expressions_are_immutable_values() -> None:

@@ -14,7 +14,14 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, ValidationError
 
 from ucli.errors import UnwritableError
-from ucli.filters import filterable
+from ucli.filters import (
+    EQUALITY,
+    LIKE,
+    NULLITY,
+    ORDER,
+    Filterable,
+    FilterProperty,
+)
 from ucli.models import AnyVlanId, Payload, ResourceId, Settings, VlanId, WriteModel
 from ucli.resources.listing import Listing
 from ucli.resources.sites import SiteId
@@ -476,16 +483,18 @@ class NetworkReferences(Payload):
     reference_resources: tuple[NetworkReferenceResource, ...]
 
 
-_SETS = ("eq", "ne", "in", "notIn")
-
-NETWORK_FILTERS = filterable(
-    ("management", "STRING", _SETS),
-    ("id", "UUID", _SETS),
-    ("name", "STRING", (*_SETS, "like")),
-    ("enabled", "BOOLEAN", ("eq", "ne")),
-    ("vlanId", "INTEGER", (*_SETS, "gt", "ge", "lt", "le")),
-    ("deviceId", "UUID", (*_SETS, "isNull", "isNotNull")),
-    ("metadata.origin", "STRING", _SETS),
+NETWORK_FILTERS = Filterable(
+    properties=(
+        FilterProperty(name="management", type="STRING", functions=EQUALITY),
+        FilterProperty(name="id", type="UUID", functions=EQUALITY),
+        FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
+        FilterProperty(
+            name="enabled", type="BOOLEAN", functions=frozenset({"eq", "ne"})
+        ),
+        FilterProperty(name="vlanId", type="INTEGER", functions=EQUALITY | ORDER),
+        FilterProperty(name="deviceId", type="UUID", functions=EQUALITY | NULLITY),
+        FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY),
+    )
 )
 
 _PAGE = TypeAdapter(Page[NetworkSummary])

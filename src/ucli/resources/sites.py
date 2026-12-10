@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import TypeAdapter
 
-from ucli.filters import Expression, field, filterable
+from ucli.filters import EQUALITY, Expression, Filterable, FilterProperty, field
 from ucli.models import Payload
 from ucli.resources.listing import Listing
 from ucli.transport import Page, Transport
@@ -25,10 +25,12 @@ class Site(Payload):
     name: str
 
 
-SITE_FILTERS = filterable(
-    ("id", "UUID", ("eq", "ne", "in", "notIn")),
-    ("internalReference", "STRING", ("eq", "ne", "in", "notIn")),
-    ("name", "STRING", ("eq", "ne", "in", "notIn")),
+SITE_FILTERS = Filterable(
+    properties=(
+        FilterProperty(name="id", type="UUID", functions=EQUALITY),
+        FilterProperty(name="internalReference", type="STRING", functions=EQUALITY),
+        FilterProperty(name="name", type="STRING", functions=EQUALITY),
+    )
 )
 
 _PAGE = TypeAdapter(Page[Site])
