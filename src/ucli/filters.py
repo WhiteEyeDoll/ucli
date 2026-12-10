@@ -43,7 +43,7 @@ EQUALITY: frozenset[FilterFunction] = frozenset({"eq", "ne", "in", "notIn"})
 """Equal to, or one of, given values."""
 ORDER: frozenset[FilterFunction] = frozenset({"gt", "ge", "lt", "le"})
 """Greater or less than a value."""
-NULLITY: frozenset[FilterFunction] = frozenset({"isNull", "isNotNull"})
+PRESENCE: frozenset[FilterFunction] = frozenset({"isNull", "isNotNull"})
 """Absent or present."""
 LIKE: frozenset[FilterFunction] = frozenset({"like"})
 """Matching a pattern."""

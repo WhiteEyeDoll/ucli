@@ -17,8 +17,8 @@ from ucli.errors import UnwritableError
 from ucli.filters import (
     EQUALITY,
     LIKE,
-    NULLITY,
     ORDER,
+    PRESENCE,
     Filterable,
     FilterProperty,
 )
@@ -492,7 +492,7 @@ NETWORK_FILTERS = Filterable(
             name="enabled", type="BOOLEAN", functions=frozenset({"eq", "ne"})
         ),
         FilterProperty(name="vlanId", type="INTEGER", functions=EQUALITY | ORDER),
-        FilterProperty(name="deviceId", type="UUID", functions=EQUALITY | NULLITY),
+        FilterProperty(name="deviceId", type="UUID", functions=EQUALITY | PRESENCE),
         FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY),
     )
 )
