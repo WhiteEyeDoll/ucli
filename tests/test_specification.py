@@ -24,7 +24,7 @@ from tests.support.imports import ucli_modules
 from ucli.client import ApplicationInfo
 from ucli.filters import Filterable
 from ucli.models import Item, Metadata, Payload, Settings, WriteModel
-from ucli.resources import dns_policies, networks
+from ucli.resources import devices, dns_policies, networks
 from ucli.resources.editable import EditableDetails
 from ucli.resources.sites import SITE_FILTERS, Site
 from ucli.transport import Page
@@ -57,6 +57,18 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (Page[Site], "Site overview page"),
     (Page[networks.NetworkSummary], "Network overview page"),
     (Page[dns_policies.DnsPolicy], "IntegrationDnsPolicyPageDto"),
+    (devices.DeviceSummary, "Adopted device overview"),
+    (Page[devices.DeviceSummary], "Adopted device overview page"),
+    (devices.Device, "Adopted device details"),
+    (devices.DeviceFeatures, "Device features"),
+    (devices.SwitchingFeature, "Switching feature overview"),
+    (devices.Lag, "IntegrationLocalLagLocalDto"),
+    (devices.AccessPointFeature, "Access point feature overview"),
+    (devices.DeviceInterfaces, "Device physical interfaces"),
+    (devices.Port, "Port overview"),
+    (devices.PortPoe, "Port PoE overview"),
+    (devices.Radio, "Wireless radio overview"),
+    (devices.DeviceUplink, "Device uplink interface overview"),
     (Metadata, "System defined entity metadata"),
     (Metadata, "User defined entity metadata"),
     (Metadata, "Orchestrated entity metadata"),
@@ -79,6 +91,7 @@ FILTERS: list[tuple[Filterable, str]] = [
     (SITE_FILTERS, "getSiteOverviewPage"),
     (networks.NETWORK_FILTERS, "getNetworksOverviewPage"),
     (dns_policies.DNS_POLICY_FILTERS, "getDnsPolicyPage"),
+    (devices.DEVICE_FILTERS, "getAdoptedDeviceOverviewPage"),
 ]
 
 
@@ -128,6 +141,8 @@ def _wire_fields(model: type[BaseModel]) -> dict[str, FieldInfo]:
 
 def _literals(annotation: object) -> set[object] | None:
     """The values a ``Literal``, perhaps optional, allows; None if it is not one."""
+    if isinstance(annotation, TypeAliasType):
+        return _literals(annotation.__value__)
     if get_origin(annotation) is Literal:
         return set(get_args(annotation))
     if get_origin(annotation) in {Union, UnionType}:
@@ -192,8 +207,21 @@ def test_a_closed_set_of_values_is_the_schemas(
 ) -> None:
     fields = _wire_fields(model)
     for name, spec in _properties(schema).items():
-        if "enum" in spec:
-            assert _literals(fields[name].annotation) == set(spec["enum"]), name
+        if "enum" not in spec or spec["type"] == "number":
+            continue
+        values = set(spec["enum"])
+        if spec["type"] == "integer":
+            # spec/known-differences.toml: poe-type-as-strings.
+            values = set(map(int, values))
+        assert _literals(fields[name].annotation) == values, name
+
+
+def test_radio_bands_are_the_schemas() -> None:
+    # A literal cannot hold a decimal number, such as 2.4, so the model checks
+    # the bands against a set of its own.
+    for schema in ("Wireless radio overview", "Latest statistics for wireless radio"):
+        frequency = _properties(schema)["frequencyGHz"]
+        assert set(frequency["enum"]) == devices.RADIO_FREQUENCIES
 
 
 def test_metadata_origins_are_the_schemas() -> None:

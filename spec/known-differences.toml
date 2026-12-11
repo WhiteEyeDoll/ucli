@@ -73,3 +73,15 @@ evidence = """
 The live suite against the test server, UniFi OS Server 6.0.24 with Network
 10.6.109, for networks a gateway and a switch manage."""
 handling = "ucli.resources.networks.DhcpServer reads an empty domain name as none, which a write leaves out."
+
+[poe-type-as-strings]
+kind = "contradiction"
+schema = "Port PoE overview"
+field = "type"
+behaviour = """
+A port's PoE type is an integer, with the example 3, but its values are listed
+as the strings "1" to "4"."""
+evidence = "The specification itself; the test server's emulated devices have no PoE ports."
+handling = """
+ucli.resources.devices.PortPoe reads it as the integer 1 to 4, as the type
+says; tests/test_specification.py compares the values as integers."""

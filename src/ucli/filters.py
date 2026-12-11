@@ -5,8 +5,13 @@ An expression is built in Python (``field("vlanId").ge(100)``, combined with
 (``parse("and(enabled.eq(true), vlanId.ge(100))")``), checked against what a
 resource can be filtered by, and rendered back to text in one place, which
 owns the quoting. The syntax is the API's: https://developer.ui.com/network/
-v11.1.61/filtering. Sets (``[1, 2]``) are not supported yet: no resource ucli
-has filters by one.
+v11.1.61/filtering.
+
+A property that holds a set, such as a device's ``features``, is compared
+with the set functions, which take its values as arguments:
+``features.containsAny('switching', 'gateway')``. The reference also shows a
+set literal in brackets, ``[1, 2]``, which the test server refuses as a
+function's argument, so ucli does too.
 """
 
 import re
@@ -32,10 +37,15 @@ type FilterFunction = Literal[
     "like",
     "in",
     "notIn",
+    "isEmpty",
+    "contains",
+    "containsAny",
+    "containsAll",
+    "containsExactly",
 ]
-type PropertyType = Literal[
-    "STRING", "INTEGER", "DECIMAL", "TIMESTAMP", "BOOLEAN", "UUID"
-]
+type ValueType = Literal["STRING", "INTEGER", "DECIMAL", "TIMESTAMP", "BOOLEAN", "UUID"]
+type SetType = Literal["SET(STRING)", "SET(INTEGER)", "SET(DECIMAL)", "SET(UUID)"]
+type PropertyType = ValueType | SetType
 
 # The functions an endpoint's table most often allows together, for writing
 # its declaration; a row the groups do not fit lists its functions itself.
@@ -47,6 +57,12 @@ PRESENCE: frozenset[FilterFunction] = frozenset({"isNull", "isNotNull"})
 """Absent or present."""
 LIKE: frozenset[FilterFunction] = frozenset({"like"})
 """Matching a pattern."""
+MEMBERSHIP: frozenset[FilterFunction] = frozenset(
+    {"contains", "containsAny", "containsAll", "containsExactly"}
+)
+"""A set holding a value, any or all of some values, or exactly them."""
+EMPTINESS: frozenset[FilterFunction] = frozenset({"isEmpty"})
+"""A set holding nothing."""
 
 # How many arguments each function takes: (fewest, most), None for no limit.
 _ARITY: dict[FilterFunction, tuple[int, int | None]] = {
@@ -61,6 +77,11 @@ _ARITY: dict[FilterFunction, tuple[int, int | None]] = {
     "like": (1, 1),
     "in": (1, None),
     "notIn": (1, None),
+    "isEmpty": (0, 0),
+    "contains": (1, 1),
+    "containsAny": (1, None),
+    "containsAll": (1, None),
+    "containsExactly": (1, None),
 }
 
 
@@ -143,7 +164,8 @@ class Field:
         return self._compare("le", value)
 
     def like(self, pattern: str) -> Comparison:
-        """Matches ``pattern``, where ``*`` stands for any text."""
+        """Matches ``pattern``, where ``*`` stands for any text, ``.`` for
+        any one character, and ``\\`` before either for itself."""
         return self._compare("like", pattern)
 
     def in_(self, *values: FilterValue) -> Comparison:
@@ -157,6 +179,21 @@ class Field:
 
     def is_not_null(self) -> Comparison:
         return self._compare("isNotNull")
+
+    def is_empty(self) -> Comparison:
+        return self._compare("isEmpty")
+
+    def contains(self, value: FilterValue) -> Comparison:
+        return self._compare("contains", value)
+
+    def contains_any(self, *values: FilterValue) -> Comparison:
+        return self._compare("containsAny", *values)
+
+    def contains_all(self, *values: FilterValue) -> Comparison:
+        return self._compare("containsAll", *values)
+
+    def contains_exactly(self, *values: FilterValue) -> Comparison:
+        return self._compare("containsExactly", *values)
 
 
 def field(name: str) -> Field:
@@ -244,10 +281,12 @@ class Filterable(Record):
                 f"'{comparison.function}' takes {_arity_text(fewest, most)}, "
                 f"not {count}."
             )
+        # A set's functions take values of what it holds.
+        kind = _held(entry.type)
         for argument in comparison.arguments:
-            if not _fits(argument, entry.type):
+            if not _fits(argument, kind):
                 raise FilterError(
-                    f"'{comparison.property}' is {entry.type.lower()}; "
+                    f"'{comparison.property}' is {_type_text(entry.type)}; "
                     f"a {_value_kind(argument)} does not fit it."
                 )
 
@@ -259,7 +298,26 @@ def _arity_text(fewest: int, most: int | None) -> str:
     return "no arguments" if most == 0 else f"{most} argument{'s' * (most != 1)}"
 
 
-def _fits(value: FilterValue, kind: PropertyType) -> bool:
+def _held(kind: PropertyType) -> ValueType:
+    match kind:
+        case "SET(STRING)":
+            return "STRING"
+        case "SET(INTEGER)":
+            return "INTEGER"
+        case "SET(DECIMAL)":
+            return "DECIMAL"
+        case "SET(UUID)":
+            return "UUID"
+        case _:
+            return kind
+
+
+def _type_text(kind: PropertyType) -> str:
+    held = _held(kind)
+    return held.lower() if held == kind else f"a set of {held.lower()}"
+
+
+def _fits(value: FilterValue, kind: ValueType) -> bool:
     match kind:
         case "BOOLEAN":
             return isinstance(value, bool)
@@ -404,7 +462,10 @@ class _Parser:
         if self.peek("'"):
             return self.quoted()
         if self.peek("["):
-            self.fail("Sets are not supported yet")
+            self.fail(
+                "A set is given as arguments, as in containsAny('a', 'b'), "
+                "not in brackets"
+            )
         match = _BARE.match(self.text, self.position)
         if match is None:
             self.fail("Expected a value")

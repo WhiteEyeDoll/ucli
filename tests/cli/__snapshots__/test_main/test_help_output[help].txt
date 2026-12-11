@@ -25,5 +25,6 @@ exit code: 0
 │ sites         The console's sites.                                           │
 │ networks      A site's networks.                                             │
 │ dns-policies  A site's DNS policies.                                         │
+│ devices       The devices a site has adopted.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

@@ -8,6 +8,8 @@ import pytest
 
 from ucli.errors import FilterError
 from ucli.filters import (
+    EMPTINESS,
+    MEMBERSHIP,
     Combination,
     Comparison,
     Expression,
@@ -39,6 +41,18 @@ SAMPLE = Filterable(
         FilterProperty(name="deviceId", type="UUID", functions=frozenset({"isNull"})),
         FilterProperty(name="rate", type="DECIMAL", functions=frozenset({"gt"})),
         FilterProperty(name="createdAt", type="TIMESTAMP", functions=frozenset({"gt"})),
+        FilterProperty(
+            name="features", type="SET(STRING)", functions=MEMBERSHIP | EMPTINESS
+        ),
+        FilterProperty(
+            name="ports", type="SET(INTEGER)", functions=frozenset({"contains"})
+        ),
+        FilterProperty(
+            name="rates", type="SET(DECIMAL)", functions=frozenset({"contains"})
+        ),
+        FilterProperty(
+            name="zoneIds", type="SET(UUID)", functions=frozenset({"contains"})
+        ),
     )
 )
 
@@ -69,6 +83,20 @@ SAMPLE = Filterable(
         (
             field("metadata.origin").eq("USER_DEFINED"),
             "metadata.origin.eq('USER_DEFINED')",
+        ),
+        (field("features").is_empty(), "features.isEmpty()"),
+        (field("features").contains("gateway"), "features.contains('gateway')"),
+        (
+            field("features").contains_any("gateway", "switching"),
+            "features.containsAny('gateway', 'switching')",
+        ),
+        (
+            field("features").contains_all("gateway", "switching"),
+            "features.containsAll('gateway', 'switching')",
+        ),
+        (
+            field("features").contains_exactly("gateway"),
+            "features.containsExactly('gateway')",
         ),
     ],
 )
@@ -111,6 +139,8 @@ def test_a_combination_keeps_a_nested_other_operator() -> None:
         "createdAt.gt(2026-01-02)",
         "createdAt.lt(2026-01-02T03:04:05Z)",
         "metadata.origin.eq('USER_DEFINED')",
+        "features.containsAny('gateway', 'switching')",
+        "features.isEmpty()",
         "and(enabled.eq(true), or(vlanId.ge(100), not(name.like('guest*'))))",
     ],
 )
@@ -167,7 +197,14 @@ def test_a_literal_is_read_by_its_form(text: str, value: FilterValue) -> None:
         ("name.eq()x", "Expected the end of the filter at position 10.", 9),
         ("name.eq(iot)", "'iot' is not a value; quote a string", 8),
         ("name.eq(,)", "Expected a value at position 9.", 8),
-        ("vlanId.in([1, 2])", "Sets are not supported yet at position 11.", 10),
+        (
+            "features.containsAny(['a'])",
+            (
+                "A set is given as arguments, as in containsAny('a', 'b'), not in "
+                "brackets at position 22."
+            ),
+            21,
+        ),
         ("and(name.eq('x'))", "'and' needs two or more expressions at position 1.", 0),
         ("or()", "Expected a property or and, or, not at position 4.", 3),
         ("not(name.eq('x'), name.eq('y'))", "Expected ')' at position 17.", 16),
@@ -196,6 +233,11 @@ def test_a_mistake_is_refused_with_its_position(
         field("rate").gt(Decimal("0.5")),
         field("createdAt").gt(date(2026, 1, 2)),
         field("createdAt").gt(datetime(2026, 1, 2, tzinfo=UTC)),
+        field("features").contains_all("gateway", "switching"),
+        ~field("features").is_empty(),
+        field("ports").contains(1),
+        field("rates").contains(Decimal("2.5")),
+        field("zoneIds").contains(SOME_ID),
     ],
 )
 def test_check_accepts_what_the_endpoint_allows(expression: Expression) -> None:
@@ -209,7 +251,7 @@ def test_check_accepts_what_the_endpoint_allows(expression: Expression) -> None:
             field("colour").eq("red"),
             (
                 "Cannot filter by 'colour'; filter by one of: createdAt, deviceId, "
-                "enabled, id, name, rate, vlanId."
+                "enabled, features, id, name, ports, rate, rates, vlanId, zoneIds."
             ),
         ),
         (
@@ -256,6 +298,22 @@ def test_check_accepts_what_the_endpoint_allows(expression: Expression) -> None:
         (
             field("name").eq(date(2026, 1, 2)),
             "'name' is string; a date does not fit it.",
+        ),
+        (
+            field("features").contains(1),
+            "'features' is a set of string; a number does not fit it.",
+        ),
+        (
+            field("ports").contains("1"),
+            "'ports' is a set of integer; a string does not fit it.",
+        ),
+        (
+            field("zoneIds").contains(str(SOME_ID)),
+            "'zoneIds' is a set of uuid; a string does not fit it.",
+        ),
+        (
+            Comparison(property="features", function="containsAny", arguments=()),
+            "'containsAny' takes at least 1 argument, not 0.",
         ),
     ],
 )

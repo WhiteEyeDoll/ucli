@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Command line](cli.md)
 
-> **Status: implemented for sites, networks, and DNS policies.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
+> **Status: implemented for sites, networks, DNS policies, and reading devices.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
 
 ## The API it targets
 
@@ -28,7 +28,7 @@ async with Client("https://192.0.2.1", api_key=SecretStr(key)) as client:
 ```
 
 - **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own `https://` address; the client adds `/proxy/network/integration/v1/`. The API key is a `SecretStr`, so it never shows in a `repr`.
-- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
+- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`, `client.devices(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
 - **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`. They come from shared bases, so every resource that has one behaves alike: `ucli.resources.listing.Listing` gives every list endpoint `list`, `find`, and `resolve`; `Detailed` adds `get`; and `ucli.resources.editable.Editable` adds `create`, `update`, and `delete`. Each takes the resource's path, filter declaration, and models.
 - **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`, and a DNS policy, which has no name, is found by its domain, which several policies may share. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Sites have no get by ID in the API, so `sites.find` lists them.
 - **`resolve(reference)`** returns the ID a person's reference names: what reads as a UUID is an ID, returned without a request, and anything else a name, which `find` finds. Front ends use it, so a person can name a resource instead of giving its ID, and every front end applies the same rule.
@@ -94,10 +94,11 @@ List endpoints, and a few deletions, take a `filter` in the API's own syntax:
 | Form | Example |
 | ---- | ------- |
 | A property and a function | `name.like('iot*')`, `vlanId.in(10, 20)`, `deviceId.isNull()` |
+| A set property and a set function | `features.contains('switching')`, `features.containsAny('switching', 'gateway')`, `interfaces.isEmpty()` |
 | A combination | `and(enabled.eq(true), vlanId.ge(100))`, `or(...)` |
 | A negation | `not(name.like('guest*'))` |
 
-Strings are single-quoted, with a quote doubled to escape it; other values are integers, decimals, ISO 8601 timestamps, `true` or `false`, UUIDs, and sets in brackets. Each endpoint lists which properties it filters by and with which functions: a network's `name` takes `like`, but `enabled` only `eq` and `ne`.
+Strings are single-quoted, with a quote doubled to escape it; other values are integers, decimals, ISO 8601 timestamps, `true` or `false`, and UUIDs. In a `like` pattern, `*` stands for any text, `.` for any one character, and `\` before either for itself, so `domain.like('*.example.com')` also matches `nasexample.com`, and `'*\.example.com'` does not. A property that holds a set, such as a device's `features`, takes the set functions, `contains`, `containsAny`, `containsAll`, `containsExactly`, and `isEmpty`, with the values as arguments; the API reference also shows sets in brackets, `[1, 2]`, which the test server refuses as an argument, and ucli does too. Each endpoint lists which properties it filters by and with which functions: a network's `name` takes `like`, but `enabled` only `eq` and `ne`.
 
 `ucli.filters` holds one typed expression tree, with two ways in and one way out:
 

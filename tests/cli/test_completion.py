@@ -6,7 +6,8 @@ import asyncio
 import pytest
 import typer
 
-from tests.support.fake_api import FakeApi, unmanaged
+from tests.support.fake_api import DEVICES, FakeApi, unmanaged
+from ucli.cli.commands.devices import DEVICES as DEVICE_COMMANDS
 from ucli.cli.commands.networks import NETWORKS
 from ucli.cli.completion import complete_profiles, complete_sites, completing
 from ucli.cli.main import app
@@ -44,6 +45,14 @@ def test_networks_and_sites_complete_from_the_console(runtime: Runtime, api: Fak
     api.add_network(unmanaged("guests", 40))
     assert complete_networks(context(runtime, site="default"), "i") == ["iot"]
     assert complete_sites(context(runtime, profile="home"), "") == ["Default"]
+
+
+@pytest.mark.usefixtures("home")
+def test_devices_complete_by_name(runtime: Runtime, api: FakeApi):
+    for wire in DEVICES:
+        api.add_device(wire)
+    complete_devices = completing(DEVICE_COMMANDS.names)
+    assert complete_devices(context(runtime), "") == ["Gateway", "Switch", "Hall"]
 
 
 def test_without_a_profile_nothing_completes(runtime: Runtime):

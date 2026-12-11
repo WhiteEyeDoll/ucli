@@ -1,5 +1,5 @@
-"""An in-memory fake of the integration API's sites, networks, and DNS
-policies, served through ``httpx.MockTransport``, for tests of the client and
+"""An in-memory fake of the integration API's sites, networks, DNS policies,
+and devices, served through ``httpx.MockTransport``, for tests of the client and
 its resources.
 
 It answers as the test server does: pages of at most ``limit`` items, the
@@ -137,12 +137,87 @@ DNS_POLICIES: list[Wire] = [
 ]
 """A DNS policy of each type, as a create sends it."""
 
+_PORT = {"state": "UP", "connector": "RJ45", "maxSpeedMbps": 1000, "speedMbps": 1000}
+DEVICES: list[Wire] = [
+    {
+        "macAddress": "00:00:5e:00:53:01",
+        "ipAddress": "192.0.2.2",
+        "name": "Gateway",
+        "model": "UCG Max",
+        "supported": True,
+        "state": "ONLINE",
+        "firmwareVersion": "4.1.13",
+        "firmwareUpdatable": False,
+        "configurationId": "c17054dfe80d1168",
+        "adoptedAt": "2026-01-02T03:04:05Z",
+        "features": {},
+        "interfaces": {},
+    },
+    {
+        "macAddress": "00:00:5e:00:53:02",
+        "ipAddress": "192.0.2.3",
+        "name": "Switch",
+        "model": "USW Pro Max 24",
+        "supported": True,
+        "state": "ONLINE",
+        "firmwareVersion": "7.4.1",
+        "firmwareUpdatable": True,
+        "configurationId": "31e15e7b0921d4ae",
+        "adoptedAt": "2026-01-02T03:04:05Z",
+        "provisionedAt": "2026-01-02T03:05:00Z",
+        "features": {"switching": {"lags": []}},
+        "interfaces": {
+            "ports": [
+                {"idx": 1, **_PORT},
+                {
+                    "idx": 2,
+                    **_PORT,
+                    "poe": {
+                        "enabled": True,
+                        "standard": "802.3at",
+                        "state": "UP",
+                        "type": 2,
+                    },
+                },
+            ]
+        },
+    },
+    {
+        "macAddress": "00:00:5e:00:53:03",
+        "ipAddress": "192.0.2.4",
+        "name": "Hall",
+        "model": "U7 Pro",
+        "supported": True,
+        "state": "OFFLINE",
+        "firmwareUpdatable": False,
+        "configurationId": "5c4b1e2d0f3a6978",
+        "features": {"accessPoint": {}},
+        "interfaces": {
+            "radios": [
+                {
+                    "wlanStandard": "802.11be",
+                    "frequencyGHz": 2.4,
+                    "channelWidthMHz": 20,
+                    "channel": 6,
+                    "txPowerMode": "AUTO",
+                },
+                {
+                    "wlanStandard": "802.11be",
+                    "frequencyGHz": 6,
+                    "channelWidthMHz": 320,
+                    "txPowerMode": "HIGH",
+                },
+            ]
+        },
+    },
+]
+"""A gateway, a switch, and an access point, as a get shows them."""
+
 
 class _Items:
     """One resource's items, by site, as the console holds them. A created
-    item gets an ID from ``numbered``, metadata, and ``made``; what the
-    console keeps itself, ``kept``, an update leaves; and a list shows what
-    ``shown`` makes of each."""
+    item gets an ID from ``numbered``, and ``made``; an update leaves them;
+    and a list shows what ``shown`` makes of each."""
 
     def __init__(
         self,
@@ -162,20 +237,17 @@ class _Items:
     def add(self, wire: Wire, site_id: str) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
         item_id = self.numbered()
-        self.by_site[site_id][item_id] = {
-            "id": item_id,
-            "metadata": {"origin": "USER_DEFINED"},
-            **self.made,
-            **wire,
-        }
+        self.by_site[site_id][item_id] = {"id": item_id, **self.made, **wire}
         return item_id
 
-    def routes(self, path: str) -> list[tuple[str, str, Handler]]:
+    def routes(self, path: str, *, writable: bool) -> list[tuple[str, str, Handler]]:
         item = path + "/([^/]+)"
+        read = [(path, "GET", self.listed), (item, "GET", self.got)]
+        if not writable:
+            return read
         return [
-            (path, "GET", self.listed),
+            *read,
             (path, "POST", self.created),
-            (item, "GET", self.got),
             (item, "PUT", self.updated),
             (item, "DELETE", self.deleted),
         ]
@@ -203,7 +275,7 @@ class _Items:
         current = items.get(item_id)
         if current is None:
             return _missing()
-        kept = {name: current[name] for name in ("id", "metadata", *self.made)}
+        kept = {name: current[name] for name in ("id", *self.made)}
         items[item_id] = {**kept, **json.loads(request.content)}
         return _json(items[item_id])
 
@@ -220,10 +292,17 @@ class FakeApi:
     def __init__(self, sites: list[Wire] | None = None) -> None:
         self.sites = sites if sites is not None else [site("Default", "default")]
         self.created = 0
+        user_defined: Wire = {"metadata": {"origin": "USER_DEFINED"}}
         self._networks = _Items(
-            self.sites, self._numbered, made={"default": False}, shown=_overview
+            self.sites,
+            self._numbered,
+            made={**user_defined, "default": False},
+            shown=_overview,
         )
-        self._dns_policies = _Items(self.sites, self._numbered, made={})
+        self._dns_policies = _Items(self.sites, self._numbered, made=user_defined)
+        self._devices = _Items(
+            self.sites, self._numbered, made={}, shown=_device_overview
+        )
         self.networks = self._networks.by_site
         """Each site's networks, by ID, in their wire form."""
         self.dns_policies = self._dns_policies.by_site
@@ -241,6 +320,10 @@ class FakeApi:
     def add_dns_policy(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
         return self._dns_policies.add(wire, str(site_id))
+
+    def add_device(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Adopt the device ``wire`` describes, as a get shows it; its ID."""
+        return self._devices.add(wire, str(site_id))
 
     def _numbered(self) -> str:
         # Numbered, not random, so what a command shows stays the same.
@@ -269,8 +352,9 @@ class FakeApi:
             ("info", "GET", lambda _: _json({"applicationVersion": "11.1.61"})),
             ("sites", "GET", lambda request: _page(request, self.sites)),
             (r"sites/([^/]+)/networks/([^/]+)/references", "GET", self._references),
-            *self._networks.routes(r"sites/([^/]+)/networks"),
-            *self._dns_policies.routes(r"sites/([^/]+)/dns/policies"),
+            *self._networks.routes(r"sites/([^/]+)/networks", writable=True),
+            *self._dns_policies.routes(r"sites/([^/]+)/dns/policies", writable=True),
+            *self._devices.routes(r"sites/([^/]+)/devices", writable=False),
         ]
 
     def _references(
@@ -289,6 +373,20 @@ def _overview(wire: Wire) -> Wire:
         for name, value in wire.items()
         if name in {*shown, "zoneId", "deviceId"}
     }
+
+
+def _device_overview(wire: Wire) -> Wire:
+    """A device as a list shows it: what it has, by name."""
+    shown = {name: value for name, value in wire.items() if name not in _DETAILS}
+    features = wire["features"]
+    interfaces = wire["interfaces"]
+    assert isinstance(features, dict)
+    assert isinstance(interfaces, dict)
+    return {**shown, "features": list(features), "interfaces": list(interfaces)}
+
+
+# What a device's details hold that its overview does not.
+_DETAILS = {"configurationId", "adoptedAt", "provisionedAt", "uplink"}
 
 
 def _page(request: httpx.Request, items: list[Wire]) -> httpx.Response:
@@ -340,6 +438,8 @@ def _compare(value: object, function: str, arguments: tuple[object, ...]) -> boo
             return value in wanted
         case "like", str():
             return fnmatchcase(value, str(wanted[0]))
+        case "contains", list():
+            return wanted[0] in value
         case "ge", int():
             return isinstance(wanted[0], int) and value >= wanted[0]
         case _:

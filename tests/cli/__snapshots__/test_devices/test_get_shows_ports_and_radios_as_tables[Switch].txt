@@ -1,0 +1,20 @@
+exit code: 0
+--- stdout ---
+id                       00000000-0000-4000-8000-000000000102
+macAddress               00:00:5e:00:53:02
+ipAddress                192.0.2.3
+name                     Switch
+model                    USW Pro Max 24
+state                    ONLINE
+supported                true
+firmwareVersion          7.4.1
+firmwareUpdatable        true
+configurationId          31e15e7b0921d4ae
+adoptedAt                2026-01-02T03:04:05Z
+provisionedAt            2026-01-02T03:05:00Z
+features.switching.lags
+
+PORT  STATE  CONNECTOR  SPEED  MAX SPEED  POE
+1     UP     RJ45       1000   1000
+2     UP     RJ45       1000   1000       UP
+--- stderr ---

@@ -7,6 +7,7 @@ import httpx
 from pydantic import SecretStr, TypeAdapter
 
 from ucli.models import Payload
+from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.networks import Networks
 from ucli.resources.sites import SiteId, Sites
@@ -67,3 +68,7 @@ class Client:
     def dns_policies(self, site_id: SiteId) -> DnsPolicies:
         """The DNS policies of the site ``site_id``; this sends nothing."""
         return DnsPolicies(self._transport, site_id)
+
+    def devices(self, site_id: SiteId) -> Devices:
+        """The devices the site ``site_id`` has adopted; this sends nothing."""
+        return Devices(self._transport, site_id)

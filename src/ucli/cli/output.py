@@ -65,6 +65,9 @@ def flatten(data: object) -> Fields:
 
 def _paths(value: object, path: str) -> Iterator[tuple[str, str]]:
     if isinstance(value, Mapping):
+        if not value and path:
+            # Present, but holding nothing, such as an access point's feature.
+            yield path, ""
         for key, item in value.items():
             yield from _paths(item, f"{path}.{key}" if path else str(key))
     elif isinstance(value, Sequence) and not isinstance(value, str):

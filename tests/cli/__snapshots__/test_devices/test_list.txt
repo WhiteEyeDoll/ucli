@@ -1,0 +1,7 @@
+exit code: 0
+--- stdout ---
+NAME     MODEL           STATE    IP ADDRESS  MAC ADDRESS        FIRMWARE  ID
+Gateway  UCG Max         ONLINE   192.0.2.2   00:00:5e:00:53:01  4.1.13    00000000-0000-4000-8000-000000000101
+Switch   USW Pro Max 24  ONLINE   192.0.2.3   00:00:5e:00:53:02  7.4.1     00000000-0000-4000-8000-000000000102
+Hall     U7 Pro          OFFLINE  192.0.2.4   00:00:5e:00:53:03            00000000-0000-4000-8000-000000000103
+--- stderr ---

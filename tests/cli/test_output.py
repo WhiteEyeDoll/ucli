@@ -24,6 +24,7 @@ def test_a_document_flattens_to_dotted_paths():
             "name": "iot",
             "dhcp": {"servers": ["192.0.2.1", "192.0.2.2"]},
             "ranges": [{"start": 1}, {"start": 2}],
+            "features": {"accessPoint": {}},
         }
     )
     assert shown.rows == (
@@ -31,7 +32,9 @@ def test_a_document_flattens_to_dotted_paths():
         ("dhcp.servers", "192.0.2.1, 192.0.2.2"),
         ("ranges[0].start", "1"),
         ("ranges[1].start", "2"),
+        ("features.accessPoint", ""),
     )
+    assert flatten({}).rows == ()
 
 
 def test_tables_align_their_columns():

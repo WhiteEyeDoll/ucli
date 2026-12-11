@@ -22,6 +22,7 @@ from ucli.errors import (
     UnwritableError,
 )
 from ucli.filters import field
+from ucli.resources.devices import DeviceSummary
 from ucli.resources.networks import (
     AddressRange,
     DhcpGuarding,
@@ -170,7 +171,20 @@ async def test_a_routing_switch_brings_a_network_no_write_can_hold(
     assert raised.value.fields == ("vlanId",)
 
 
-async def test_the_server_checks_filters_itself(server: ServerState):
+@pytest.mark.parametrize(
+    ("resource", "page", "filter_text"),
+    [
+        ("networks", SUMMARIES, "enabled.like('x')"),
+        ("devices", TypeAdapter(Page[DeviceSummary]), "features.contains(1)"),
+    ],
+    ids=["function", "set-value-type"],
+)
+async def test_the_server_checks_filters_itself(
+    server: ServerState,
+    resource: str,
+    page: TypeAdapter[Page[NetworkSummary]] | TypeAdapter[Page[DeviceSummary]],
+    filter_text: str,
+):
     """What ``list`` refuses before sending, the server refuses too."""
     transport = Transport(
         server.url, api_key=server.api_key, tls=Trust(certificate=server.certificate)
@@ -178,9 +192,7 @@ async def test_the_server_checks_filters_itself(server: ServerState):
     try:
         with pytest.raises(ApiError) as raised:
             await transport.pages(
-                f"sites/{server.site_id}/networks",
-                SUMMARIES,
-                filter_text="enabled.like('x')",
+                f"sites/{server.site_id}/{resource}", page, filter_text=filter_text
             )
     finally:
         await transport.aclose()
