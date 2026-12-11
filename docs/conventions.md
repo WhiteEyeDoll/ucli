@@ -61,7 +61,7 @@ Each package does its own job and only that; the [architecture](design/architect
 
 ## Resources
 
-Every resource has the same parts in the same places: its models, its filter declaration, and its operations, in `resources/<name>.py`. A behaviour change in one resource's shared parts, such as how `list` reads pages, is made where every resource gets it, not in one resource.
+Every resource has the same parts in the same places: its models, its filter declaration, and its operations, in `resources/<name>.py`, on the shared bases in `resources/listing.py` and `resources/editable.py`; and its commands in `cli/commands/<name>.py`, which says only what is the resource's own and gets the commands every resource has from `cli/resources.py`. A behaviour change in one resource's shared parts, such as how `list` reads pages or how `edit` confirms, is made where every resource gets it, not in one resource.
 
 ## Asynchronous code
 

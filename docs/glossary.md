@@ -18,6 +18,7 @@ Code, CLI output, and documents use these terms with these meanings.
 | Settings | What of a resource a user sets, such as a network's name, VLAN ID, and IPv4 configuration: what its details and its write model share. |
 | Write model | What a create or update sends, such as `NetworkWrite`: a resource's settings, and nothing the console keeps. |
 | Wire name | A field's name in the API and in files, camelCase, such as `vlanId`; the Python name is snake_case, `vlan_id`. |
+| DNS policy | A record a site's gateway answers DNS queries with, such as an A or an MX record, or a domain it forwards to another DNS server; named by its domain, which several may share. |
 | Management type | A network's `management`: `GATEWAY`, `SWITCH`, or `UNMANAGED`, deciding its shape. |
 | Filter | An expression in the API's filter syntax, such as `name.like('iot*')`; also its typed tree in `ucli.filters`. |
 | Unknown field | A field a console returned that ucli does not model, such as one a newer Network application added; an update refuses a resource that has one. |

@@ -106,7 +106,10 @@ class TestReading:
         api.add_network(unmanaged("iot", 31))
         result = ucli("networks", "get", "iot")
         assert result.exit_code == 2
-        assert "error[ambiguous_name]: 2 networks are named 'iot'" in result.stderr
+        assert (
+            "error[ambiguous_name]: More than one network is named 'iot'"
+            in result.stderr
+        )
 
     def test_references(self, ucli: Ucli, api: FakeApi, iot: str, snapshot):
         api.references[iot] = {

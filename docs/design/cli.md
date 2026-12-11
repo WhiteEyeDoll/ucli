@@ -24,18 +24,19 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli networks edit NETWORK [-f FILE \| --set FIELD=VALUE ...] [--yes]` | Changes a network in the editor, from a file, or field by field |
 | `ucli networks delete NETWORK [--yes]` | Deletes a network |
 | `ucli networks references NETWORK` | Shows what refers to a network, such as WiFi broadcasts |
+| `ucli dns-policies list`, `get`, `create`, `edit`, `delete` | The same, for a site's DNS policies: the records its gateway answers, and the domains it forwards |
 
-Every resource added later follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
+Every resource follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`, from one implementation, `ucli.cli.resources`, which a resource gives only what is its own: its columns, the shapes it can take, such as a network's management types, and what it is named by. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
 
 Each command parses its options, then runs what it asks of the [asynchronous library](client.md#using-it) in one event loop, and renders the result after the loop ends. Prompts and the editor that a change needs between two requests, such as its confirmation, run in a worker thread, so the event loop is never blocked.
 
 ### Referring to resources
 
-`NETWORK` and `SITE` take an ID or a name, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+`NETWORK`, `DNS_POLICY`, and `SITE` take an ID or a name, a DNS policy's being its domain, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
 
 ### Shell completion
 
-`--install-completion` and `--show-completion` set up completion for the user's shell. Commands, options, and profile names complete from the configuration alone; network and site names complete only from a profile that answers within a second, and complete nothing otherwise, so a slow or unreachable console never stalls the shell.
+`--install-completion` and `--show-completion` set up completion for the user's shell. Commands, options, and profile names complete from the configuration alone; the names of sites and a site's resources complete only from a profile that answers within a second, and complete nothing otherwise, so a slow or unreachable console never stalls the shell.
 
 ## Profiles
 

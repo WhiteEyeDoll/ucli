@@ -8,14 +8,14 @@ from uuid import UUID
 from pydantic import TypeAdapter
 
 from ucli.filters import EQUALITY, Expression, Filterable, FilterProperty, field
-from ucli.models import Payload
-from ucli.resources.listing import Listing
+from ucli.models import Item
+from ucli.resources.listing import Endpoint, Listing
 from ucli.transport import Page, Transport
 
 type SiteId = UUID
 
 
-class Site(Payload):
+class Site(Item):
     """A site, as the list of sites shows it."""
 
     id: SiteId
@@ -41,7 +41,9 @@ class Sites(Listing[Site]):
 
     def __init__(self, transport: Transport) -> None:
         super().__init__(
-            transport, "sites", page=_PAGE, filters=SITE_FILTERS, noun="site"
+            transport,
+            Endpoint(path="sites", filters=SITE_FILTERS, noun="site"),
+            page=_PAGE,
         )
 
     def _named(self, name: str) -> Expression:

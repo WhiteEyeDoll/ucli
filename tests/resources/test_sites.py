@@ -70,7 +70,9 @@ async def test_a_name_more_than_one_site_has_is_ambiguous(
         await client.sites.find("default")
 
     assert raised.value.ids == (str(api.sites[0]["id"]), str(OFFICE_ID))
-    assert raised.value.message.startswith("2 sites are named 'default'; give one's ID")
+    assert raised.value.message.startswith(
+        "More than one site is named 'default'; give one's ID"
+    )
 
 
 async def test_an_id_resolves_to_itself_unsent(client: Client, api: FakeApi) -> None:

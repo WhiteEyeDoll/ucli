@@ -7,6 +7,7 @@ import httpx
 from pydantic import SecretStr, TypeAdapter
 
 from ucli.models import Payload
+from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.networks import Networks
 from ucli.resources.sites import SiteId, Sites
 from ucli.transport import DEFAULT_TIMEOUT, Tls, Transport
@@ -62,3 +63,7 @@ class Client:
     def networks(self, site_id: SiteId) -> Networks:
         """The networks of the site ``site_id``; this sends nothing."""
         return Networks(self._transport, site_id)
+
+    def dns_policies(self, site_id: SiteId) -> DnsPolicies:
+        """The DNS policies of the site ``site_id``; this sends nothing."""
+        return DnsPolicies(self._transport, site_id)

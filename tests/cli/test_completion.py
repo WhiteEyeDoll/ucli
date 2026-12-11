@@ -1,5 +1,5 @@
-"""Completing names: profiles from the configuration, sites and networks
-from a console that answers within a second."""
+"""Completing names: profiles from the configuration, sites and a site's
+resources from a console that answers within a second."""
 
 import asyncio
 
@@ -7,9 +7,12 @@ import pytest
 import typer
 
 from tests.support.fake_api import FakeApi, unmanaged
-from ucli.cli.completion import complete_networks, complete_profiles, complete_sites
+from ucli.cli.commands.networks import NETWORKS
+from ucli.cli.completion import complete_profiles, complete_sites, completing
 from ucli.cli.main import app
 from ucli.cli.runtime import Runtime
+
+complete_networks = completing(NETWORKS.names)
 
 
 def context(runtime: Runtime | None, **options: str) -> typer.Context:

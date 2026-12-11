@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Command line](cli.md)
 
-> **Status: implemented for sites and networks.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
+> **Status: implemented for sites, networks, and DNS policies.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
 
 ## The API it targets
 
@@ -28,9 +28,9 @@ async with Client("https://192.0.2.1", api_key=SecretStr(key)) as client:
 ```
 
 - **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own `https://` address; the client adds `/proxy/network/integration/v1/`. The API key is a `SecretStr`, so it never shows in a `repr`.
-- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
-- **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`. Every list endpoint's `list`, `find`, and `resolve` come from one base, `ucli.resources.listing.Listing`, so all of them behave alike.
-- **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Sites have no get by ID in the API, so `sites.find` lists them.
+- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
+- **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`. They come from shared bases, so every resource that has one behaves alike: `ucli.resources.listing.Listing` gives every list endpoint `list`, `find`, and `resolve`; `Detailed` adds `get`; and `ucli.resources.editable.Editable` adds `create`, `update`, and `delete`. Each takes the resource's path, filter declaration, and models.
+- **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`, and a DNS policy, which has no name, is found by its domain, which several policies may share. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Sites have no get by ID in the API, so `sites.find` lists them.
 - **`resolve(reference)`** returns the ID a person's reference names: what reads as a UUID is an ID, returned without a request, and anything else a name, which `find` finds. Front ends use it, so a person can name a resource instead of giving its ID, and every front end applies the same rule.
 
 The library is asynchronous, built on httpx's `AsyncClient`, and has no synchronous variant. A front end that is synchronous, such as the CLI, runs an event loop for what it asks of the library.
@@ -51,11 +51,11 @@ Each resource has hand-written pydantic models, by role:
 
 | Role | Base | Example | Unknown fields from the server |
 | ---- | ---- | ------- | ------------------------------ |
-| What a list returns | `Payload` | `NetworkSummary` | Kept aside, reported by `unknown_fields` |
-| What a get returns | `Payload` | `Network`, one model per management type behind one discriminated union | Kept aside, reported by `unknown_fields` |
+| What a list returns | `Item`, a `Payload` with an ID | `NetworkSummary` | Kept aside, reported by `unknown_fields` |
+| What a get returns | `Item`; `EditableDetails` for a resource a user changes, which has `as_write()` | `Network`, one model per management type behind one discriminated union | Kept aside, reported by `unknown_fields` |
 | What a create or update sends | `WriteModel` | `NetworkWrite`, a union of the same shape | Refused: the caller wrote them |
 
-Listing and getting return different models because the API does: a network's overview in a list leaves out its DHCP guarding and IP configuration, and a model that served both could not tell "not in the overview" from "not set".
+Listing and getting return different models where the API does: a network's overview in a list leaves out its DHCP guarding and IP configuration, and a model that served both could not tell "not in the overview" from "not set". A DNS policy is listed in full, so a list and a get return the same `DnsPolicy`, one model per type.
 
 Field names are snake_case in Python (`vlan_id`) and the API's camelCase on the wire and in files (`vlanId`), so a file matches the API reference.
 
@@ -105,7 +105,7 @@ Strings are single-quoted, with a quote doubled to escape it; other values are i
 - **Parsed from text**: `parse("and(enabled.eq(true), vlanId.ge(100))")`, for what a person types; a mistake is refused with its position, before any request.
 - **Rendered** to the API's syntax in one place, which owns the quoting and escaping.
 
-Each resource declares what it can be filtered by, `NETWORK_FILTERS` for networks and `SITE_FILTERS` for sites: each property's type and allowed functions. `list(where=...)` checks the expression against it before sending, and refuses a property or function the endpoint does not allow. A test compares these declarations with the endpoint tables in the specification. The console checks again on its side, and refuses with `api.request.invalid-filter`.
+Each resource declares what it can be filtered by, such as `NETWORK_FILTERS` for networks and `SITE_FILTERS` for sites: each property's type and allowed functions. `list(where=...)` checks the expression against it before sending, and refuses a property or function the endpoint does not allow. A test compares these declarations with the endpoint tables in the specification. The console checks again on its side, and refuses with `api.request.invalid-filter`.
 
 ## Errors
 

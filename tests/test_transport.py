@@ -20,14 +20,13 @@ from ucli.errors import (
     TransportError,
     UcliError,
 )
-from ucli.models import Payload, ResourceId, WriteModel
+from ucli.models import Item, WriteModel
 from ucli.transport import Page, Transport, Trust, tls_context
 
 type Handler = Callable[[httpx.Request], httpx.Response]
 
 
-class Item(Payload):
-    id: ResourceId
+class Numbered(Item):
     vlan_id: int
 
 
@@ -36,8 +35,8 @@ class ItemWrite(WriteModel):
     name: str | None = None
 
 
-ITEM = TypeAdapter(Item)
-ITEMS = TypeAdapter(Page[Item])
+ITEM = TypeAdapter(Numbered)
+ITEMS = TypeAdapter(Page[Numbered])
 
 
 def item(number: int) -> dict[str, object]:
@@ -228,7 +227,7 @@ async def test_an_error_body_ucli_cannot_read_still_gives_the_status(
     ],
 )
 async def test_a_response_ucli_cannot_read_names_the_fields_not_values(
-    adapter: TypeAdapter[Item] | TypeAdapter[Page[Item]],
+    adapter: TypeAdapter[Numbered] | TypeAdapter[Page[Numbered]],
     content: bytes,
     problems: str,
 ) -> None:

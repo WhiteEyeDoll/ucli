@@ -21,8 +21,9 @@ exit code: 2
 │ --help                -h      <bool>  Show this message and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ profile   Save consoles as profiles, and check them.                         │
-│ sites     The console's sites.                                               │
-│ networks  A site's networks.                                                 │
+│ profile       Save consoles as profiles, and check them.                     │
+│ sites         The console's sites.                                           │
+│ networks      A site's networks.                                             │
+│ dns-policies  A site's DNS policies.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

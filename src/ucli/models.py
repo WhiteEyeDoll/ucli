@@ -9,7 +9,7 @@ string is refused rather than coerced.
 
 from collections.abc import Iterator, Mapping
 from types import MappingProxyType
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -116,6 +116,22 @@ the console gives one it makes itself an ID above 4009
 
 type ResourceId = UUID
 """The ID the API gives a resource."""
+
+
+class Metadata(Payload):
+    """Where an item of a resource came from."""
+
+    origin: Literal["USER_DEFINED", "SYSTEM_DEFINED", "ORCHESTRATED"]
+    # Sent, though the specification has no such field:
+    # spec/known-differences.toml, metadata-configurable.
+    configurable: bool | None = None
+
+
+class Item(Payload):
+    """One item of a resource, as a list or a get returns it, which its ID
+    tells apart."""
+
+    id: ResourceId
 
 
 def problems(

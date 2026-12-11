@@ -1,12 +1,13 @@
 """Shell completion of names: profiles from the configuration alone; sites
-and networks from a console that answers within a second, and nothing
-otherwise, so a slow or unreachable console never stalls the shell."""
+and a site's resources from a console that answers within a second, and
+nothing otherwise, so a slow or unreachable console never stalls the shell."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 
 import typer
 
+from ucli.application.console import Console
 from ucli.cli.invocation import Invocation
 from ucli.cli.runtime import Runtime
 from ucli.errors import UcliError
@@ -24,25 +25,25 @@ def complete_profiles(context: typer.Context, incomplete: str) -> list[str]:
     return _starting(names, incomplete)
 
 
-def complete_sites(context: typer.Context, incomplete: str) -> list[str]:
-    """The names of the sites that start with ``incomplete``."""
-
-    async def names(invocation: Invocation) -> list[str]:
-        async with invocation.console() as console:
-            return [site.name for site in await console.client.sites.list()]
-
-    return _starting(_asked(context, names), incomplete)
+type Completion = Callable[[typer.Context, str], list[str]]
 
 
-def complete_networks(context: typer.Context, incomplete: str) -> list[str]:
-    """The names of the site's networks that start with ``incomplete``."""
+def completing(names: Callable[[Console], Awaitable[list[str]]]) -> Completion:
+    """Complete from what ``names`` reads of the console the command works
+    on: those that start with what was typed."""
 
-    async def names(invocation: Invocation) -> list[str]:
-        async with invocation.console() as console:
-            networks = await console.networks()
-            return [network.name for network in await networks.list()]
+    def complete(context: typer.Context, incomplete: str) -> list[str]:
+        return _starting(_asked(context, names), incomplete)
 
-    return _starting(_asked(context, names), incomplete)
+    return complete
+
+
+async def _site_names(console: Console) -> list[str]:
+    return [site.name for site in await console.client.sites.list()]
+
+
+complete_sites = completing(_site_names)
+"""The names of the sites."""
 
 
 def _runtime(context: typer.Context) -> Runtime:
@@ -53,7 +54,7 @@ def _runtime(context: typer.Context) -> Runtime:
 
 
 def _asked(
-    context: typer.Context, names: Callable[[Invocation], Awaitable[list[str]]]
+    context: typer.Context, names: Callable[[Console], Awaitable[list[str]]]
 ) -> list[str]:
     """What ``names`` reads from the console within a second, under the
     global options given so far; nothing if it fails or is slow."""
@@ -66,8 +67,8 @@ def _asked(
     )
 
     async def read() -> list[str]:
-        async with asyncio.timeout(ANSWER_WITHIN):
-            return await names(invocation)
+        async with asyncio.timeout(ANSWER_WITHIN), invocation.console() as console:
+            return await names(console)
 
     try:
         return asyncio.run(read())

@@ -23,8 +23,9 @@ from pydantic.fields import FieldInfo
 from tests.support.imports import ucli_modules
 from ucli.client import ApplicationInfo
 from ucli.filters import Filterable
-from ucli.models import Payload, Settings, WriteModel
-from ucli.resources import networks
+from ucli.models import Item, Metadata, Payload, Settings, WriteModel
+from ucli.resources import dns_policies, networks
+from ucli.resources.editable import EditableDetails
 from ucli.resources.sites import SITE_FILTERS, Site
 from ucli.transport import Page
 
@@ -45,6 +46,8 @@ UNIONS: list[tuple[TypeAliasType, str]] = [
     (networks.NatOutboundConfiguration, "WAN NAT Outbound Configuration"),
     (networks.IpAddressSelector, "IP address selector"),
     (networks.Ipv6Configuration, "Network IPv6 Configuration"),
+    (dns_policies.DnsPolicy, "DNS policy"),
+    (dns_policies.DnsPolicyWrite, "Create or update DNS policy"),
 ]
 
 # Every other model, against its schema.
@@ -53,9 +56,10 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (Site, "Site overview"),
     (Page[Site], "Site overview page"),
     (Page[networks.NetworkSummary], "Network overview page"),
-    (networks.Metadata, "System defined entity metadata"),
-    (networks.Metadata, "User defined entity metadata"),
-    (networks.Metadata, "Orchestrated entity metadata"),
+    (Page[dns_policies.DnsPolicy], "IntegrationDnsPolicyPageDto"),
+    (Metadata, "System defined entity metadata"),
+    (Metadata, "User defined entity metadata"),
+    (Metadata, "Orchestrated entity metadata"),
     (networks.DhcpGuarding, "Network DHCP Guarding"),
     (networks.AddressRange, "IP address range"),
     (networks.PxeConfiguration, "PXE Configuration"),
@@ -74,6 +78,7 @@ MODELS: list[tuple[type[BaseModel], str]] = [
 FILTERS: list[tuple[Filterable, str]] = [
     (SITE_FILTERS, "getSiteOverviewPage"),
     (networks.NETWORK_FILTERS, "getNetworksOverviewPage"),
+    (dns_policies.DNS_POLICY_FILTERS, "getDnsPolicyPage"),
 ]
 
 
@@ -193,7 +198,7 @@ def test_a_closed_set_of_values_is_the_schemas(
 
 def test_metadata_origins_are_the_schemas() -> None:
     mapping = SCHEMAS["User or system defined or orchestrated entity metadata"]
-    origin = networks.Metadata.model_fields["origin"].annotation
+    origin = Metadata.model_fields["origin"].annotation
 
     assert _literals(origin) == set(mapping["discriminator"]["mapping"])
 
@@ -206,7 +211,7 @@ def test_every_model_is_checked_against_the_specification() -> None:
         for _, member in inspect.getmembers(module, inspect.isclass)
         if member.__module__ == module.__name__
         and issubclass(member, Payload | Settings)
-        and member not in {Payload, Settings, WriteModel, Page}
+        and member not in {Payload, Settings, WriteModel, Page, Item, EditableDetails}
         and not member.__name__.startswith("_")
     }
 

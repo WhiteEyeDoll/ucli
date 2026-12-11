@@ -11,9 +11,8 @@ from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import AfterValidator, Field, TypeAdapter
 
-from ucli.errors import UnwritableError
 from ucli.filters import (
     EQUALITY,
     LIKE,
@@ -22,23 +21,29 @@ from ucli.filters import (
     Filterable,
     FilterProperty,
 )
-from ucli.models import AnyVlanId, Payload, ResourceId, Settings, VlanId, WriteModel
-from ucli.resources.listing import Listing
+from ucli.models import (
+    AnyVlanId,
+    Item,
+    Metadata,
+    Payload,
+    ResourceId,
+    Settings,
+    VlanId,
+    WriteModel,
+)
+from ucli.resources.editable import (
+    Editable,
+    EditableDetails,
+    kept_by_console,
+    unchanged,
+)
+from ucli.resources.listing import Endpoint
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
 
 type NetworkId = UUID
 
 _LEASE_TIME = Field(ge=0, le=31_536_000)
-
-
-class Metadata(Payload):
-    """Where a network came from."""
-
-    origin: Literal["USER_DEFINED", "SYSTEM_DEFINED", "ORCHESTRATED"]
-    # Sent, though the specification has no such field:
-    # spec/known-differences.toml, metadata-configurable.
-    configurable: bool | None = None
 
 
 # The parts of a network below are both read and written: a get returns them
@@ -357,66 +362,44 @@ type NetworkWrite = Annotated[
 ]
 
 
-# What a get returns: a network's settings, and what the console keeps itself.
+# What a get returns: a network's settings, and what the console keeps itself,
+# which a list returns too.
 
 
-class _Read(Payload):
+class _Kept(Item):
     id: NetworkId
     metadata: Metadata
     default: bool
     """Whether this is the site's default network."""
 
 
-KEPT_BY_CONSOLE = frozenset(
-    field.alias or name for name, field in _Read.model_fields.items()
-)
-"""The wire names of what a network's details hold that the console keeps
-itself and a write never sends, which a file read for a write ignores."""
+KEPT_BY_CONSOLE = kept_by_console(_Kept)
+"""What of a network a file read for a write may hold, and is ignored."""
 
 
-def _project[W: WriteModel](network: BaseModel, write: type[W]) -> W:
-    # Every field a write model has, a network of the same type has too, but
-    # it may hold a value the write refuses, such as a VLAN ID above 4009.
-    try:
-        return write(**{name: getattr(network, name) for name in write.model_fields})
-    except ValidationError as error:
-        refused = tuple(
-            dict.fromkeys(
-                write.model_fields[name].alias or name
-                for name in (str(problem["loc"][0]) for problem in error.errors())
-            )
-        )
-        raise UnwritableError(
-            f"The network holds values the API refuses in a write, so it "
-            f"cannot be updated: {', '.join(refused)}.",
-            fields=refused,
-            code="unwritable_values",
-        ) from None
-
-
-class GatewayNetwork(_Gatewayed, _Read):
+class GatewayNetwork(_Gatewayed, _Kept, EditableDetails):
     management: Literal["GATEWAY"]
     mdns_forwarding_enabled: bool
 
     def as_write(self) -> GatewayNetworkWrite:
         """What an update would send to keep the network as it is."""
-        return _project(self, GatewayNetworkWrite)
+        return unchanged(self, GatewayNetworkWrite)
 
 
-class SwitchNetwork(_Switched, _Read):
+class SwitchNetwork(_Switched, _Kept, EditableDetails):
     management: Literal["SWITCH"]
 
     def as_write(self) -> SwitchNetworkWrite:
         """What an update would send to keep the network as it is."""
-        return _project(self, SwitchNetworkWrite)
+        return unchanged(self, SwitchNetworkWrite)
 
 
-class UnmanagedNetwork(_Common, _Read):
+class UnmanagedNetwork(_Common, _Kept, EditableDetails):
     management: Literal["UNMANAGED"]
 
     def as_write(self) -> UnmanagedNetworkWrite:
         """What an update would send to keep the network as it is."""
-        return _project(self, UnmanagedNetworkWrite)
+        return unchanged(self, UnmanagedNetworkWrite)
 
 
 type Network = Annotated[
@@ -428,7 +411,7 @@ type Network = Annotated[
 # What a list returns.
 
 
-class _Summary(_Read):
+class _Summary(_Kept):
     name: str
     enabled: bool
     vlan_id: AnyVlanId
@@ -502,56 +485,30 @@ _NETWORK = TypeAdapter(Network)
 _REFERENCES = TypeAdapter(NetworkReferences)
 
 
-class Networks(Listing[NetworkSummary]):
+class Networks(Editable[NetworkSummary, Network, NetworkWrite]):
     """The networks of the site ``site_id``."""
 
     def __init__(self, transport: Transport, site_id: SiteId) -> None:
         super().__init__(
             transport,
-            f"sites/{site_id}/networks",
+            Endpoint(
+                path=f"sites/{site_id}/networks",
+                filters=NETWORK_FILTERS,
+                noun="network",
+            ),
             page=_PAGE,
-            filters=NETWORK_FILTERS,
-            noun="network",
+            details=_NETWORK,
         )
 
-    async def get(self, network_id: NetworkId) -> Network:
-        """The network ``network_id``, in full."""
-        return await self._transport.get(f"{self._path}/{network_id}", _NETWORK)
-
-    async def create(self, network: NetworkWrite) -> Network:
-        """Create ``network``, and return it as the console made it."""
-        return await self._transport.send(
-            "POST", self._path, body=network, parsed=_NETWORK
-        )
-
-    async def update(self, network_id: NetworkId, network: NetworkWrite) -> Network:
-        """Replace the network ``network_id`` with ``network``: what
-        ``network`` leaves out is reset to the console's default.
-
-        A network the console holds fields of that ucli does not know is
-        refused, because the update would reset them too.
-        """
-        unknown = (await self.get(network_id)).unknown_fields()
-        if unknown:
-            raise UnwritableError(
-                f"The network has fields ucli does not know, which an update "
-                f"would reset: {', '.join(unknown)}. Change it in UniFi Network "
-                f"instead, or with a ucli that knows them.",
-                fields=unknown,
-            )
-        return await self._transport.send(
-            "PUT", f"{self._path}/{network_id}", body=network, parsed=_NETWORK
-        )
-
-    async def delete(self, network_id: NetworkId, *, force: bool = False) -> None:
+    async def delete(self, network_id: NetworkId, /, *, force: bool = False) -> None:
         """Delete the network ``network_id``; ``force`` deletes it even
         while other resources refer to it."""
         await self._transport.delete(
-            f"{self._path}/{network_id}", params={"force": "true"} if force else None
+            self._item(network_id), params={"force": "true"} if force else None
         )
 
     async def references(self, network_id: NetworkId) -> NetworkReferences:
         """What refers to the network ``network_id``, by resource type."""
         return await self._transport.get(
-            f"{self._path}/{network_id}/references", _REFERENCES
+            f"{self._item(network_id)}/references", _REFERENCES
         )

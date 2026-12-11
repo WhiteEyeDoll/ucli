@@ -1,5 +1,6 @@
-"""An in-memory fake of the integration API's sites and networks, served
-through ``httpx.MockTransport``, for tests of the client and its resources.
+"""An in-memory fake of the integration API's sites, networks, and DNS
+policies, served through ``httpx.MockTransport``, for tests of the client and
+its resources.
 
 It answers as the test server does: pages of at most ``limit`` items, the
 filter syntax evaluated on each item's wire form, and the API's error bodies.
@@ -22,10 +23,11 @@ API_KEY = "test-api-key"
 URL = "https://console.invalid"
 PREFIX = "/proxy/network/integration/v1/"
 SITE_ID = UUID("00000000-0000-4000-8000-0000000000a1")
-NETWORK_IDS = UUID("00000000-0000-4000-8000-000000000100").int
-"""Networks the fake creates are numbered from here: ...0101, ...0102."""
+ITEM_IDS = UUID("00000000-0000-4000-8000-000000000100").int
+"""Items the fake creates are numbered from here: ...0101, ...0102."""
 
 type Wire = dict[str, object]
+type Handler = Callable[..., httpx.Response]
 
 
 def connection(
@@ -74,33 +76,176 @@ def error_body(status: int, code: str, message: str) -> Wire:
     }
 
 
+def a_record(domain: str, address: str, **extra: object) -> Wire:
+    """What a create sends for an A record."""
+    return {
+        "type": "A_RECORD",
+        "domain": domain,
+        "enabled": True,
+        "ipv4Address": address,
+        "ttlSeconds": 300,
+        **extra,
+    }
+
+
+DNS_POLICIES: list[Wire] = [
+    a_record("nas.example.com", "192.0.2.10"),
+    {
+        "type": "AAAA_RECORD",
+        "domain": "nas.example.com",
+        "enabled": True,
+        "ipv6Address": "2001:db8::10",
+        "ttlSeconds": 300,
+    },
+    {
+        "type": "CNAME_RECORD",
+        "domain": "files.example.com",
+        "enabled": False,
+        "targetDomain": "nas.example.com",
+        "ttlSeconds": 604800,
+    },
+    {
+        "type": "MX_RECORD",
+        "domain": "example.com",
+        "enabled": True,
+        "mailServerDomain": "mail.example.com",
+        "priority": 10,
+    },
+    {
+        "type": "SRV_RECORD",
+        "domain": "example.com",
+        "enabled": True,
+        "service": "_ldap",
+        "protocol": "_tcp",
+        "serverDomain": "ldap.example.com",
+        "port": 389,
+        "priority": 10,
+        "weight": 5,
+    },
+    {
+        "type": "TXT_RECORD",
+        "domain": "example.com",
+        "enabled": True,
+        "text": "v=spf1 -all",
+    },
+    {
+        "type": "FORWARD_DOMAIN",
+        "domain": "corp.example.com",
+        "enabled": True,
+        "ipAddress": "2001:db8::53",
+    },
+]
+"""A DNS policy of each type, as a create sends it."""
+
+
+class _Items:
+    """One resource's items, by site, as the console holds them. A created
+    item gets an ID from ``numbered``, metadata, and ``made``; what the
+    console keeps itself, ``kept``, an update leaves; and a list shows what
+    ``shown`` makes of each."""
+
+    def __init__(
+        self,
+        sites: list[Wire],
+        numbered: Callable[[], str],
+        *,
+        made: Wire,
+        shown: Callable[[Wire], Wire] = dict,
+    ) -> None:
+        self.by_site: dict[str, dict[str, Wire]] = {
+            str(entry["id"]): {} for entry in sites
+        }
+        self.numbered = numbered
+        self.made = made
+        self.shown = shown
+
+    def add(self, wire: Wire, site_id: str) -> str:
+        """Store ``wire`` as the console would after creating it; its ID."""
+        item_id = self.numbered()
+        self.by_site[site_id][item_id] = {
+            "id": item_id,
+            "metadata": {"origin": "USER_DEFINED"},
+            **self.made,
+            **wire,
+        }
+        return item_id
+
+    def routes(self, path: str) -> list[tuple[str, str, Handler]]:
+        item = path + "/([^/]+)"
+        return [
+            (path, "GET", self.listed),
+            (path, "POST", self.created),
+            (item, "GET", self.got),
+            (item, "PUT", self.updated),
+            (item, "DELETE", self.deleted),
+        ]
+
+    def listed(self, request: httpx.Request, site_id: str) -> httpx.Response:
+        items = self.by_site.get(site_id)
+        if items is None:
+            return _missing()
+        return _page(request, [self.shown(wire) for wire in items.values()])
+
+    def created(self, request: httpx.Request, site_id: str) -> httpx.Response:
+        if site_id not in self.by_site:
+            return _missing()
+        item_id = self.add(json.loads(request.content), site_id)
+        return _json(self.by_site[site_id][item_id], status=201)
+
+    def got(self, _: httpx.Request, site_id: str, item_id: str) -> httpx.Response:
+        found = self.by_site.get(site_id, {}).get(item_id)
+        return _missing() if found is None else _json(found)
+
+    def updated(
+        self, request: httpx.Request, site_id: str, item_id: str
+    ) -> httpx.Response:
+        items = self.by_site.get(site_id, {})
+        current = items.get(item_id)
+        if current is None:
+            return _missing()
+        kept = {name: current[name] for name in ("id", "metadata", *self.made)}
+        items[item_id] = {**kept, **json.loads(request.content)}
+        return _json(items[item_id])
+
+    def deleted(self, _: httpx.Request, site_id: str, item_id: str) -> httpx.Response:
+        if self.by_site.get(site_id, {}).pop(item_id, None) is None:
+            return _missing()
+        return httpx.Response(200)
+
+
 class FakeApi:
-    """One console with the given sites, each with its networks."""
+    """One console with the given sites, each with its networks and DNS
+    policies."""
 
     def __init__(self, sites: list[Wire] | None = None) -> None:
         self.sites = sites if sites is not None else [site("Default", "default")]
-        self.networks: dict[str, dict[str, Wire]] = {
-            str(entry["id"]): {} for entry in self.sites
-        }
+        self.created = 0
+        self._networks = _Items(
+            self.sites, self._numbered, made={"default": False}, shown=_overview
+        )
+        self._dns_policies = _Items(self.sites, self._numbered, made={})
+        self.networks = self._networks.by_site
+        """Each site's networks, by ID, in their wire form."""
+        self.dns_policies = self._dns_policies.by_site
+        """Each site's DNS policies, by ID, in their wire form."""
         self.references: dict[str, Wire] = {}
         self.requests: list[httpx.Request] = []
-        self.created = 0
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
 
     def add_network(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
+        return self._networks.add(wire, str(site_id))
+
+    def add_dns_policy(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Store ``wire`` as the console would after creating it; its ID."""
+        return self._dns_policies.add(wire, str(site_id))
+
+    def _numbered(self) -> str:
         # Numbered, not random, so what a command shows stays the same.
         self.created += 1
-        network_id = str(UUID(int=NETWORK_IDS + self.created))
-        self.networks[str(site_id)][network_id] = {
-            "id": network_id,
-            "metadata": {"origin": "USER_DEFINED"},
-            "default": False,
-            **wire,
-        }
-        return network_id
+        return str(UUID(int=ITEM_IDS + self.created))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -119,63 +264,19 @@ class FakeApi:
             404, "api.resource-not-found", "Requested resource does not exist"
         )
 
-    def _routes(self) -> list[tuple[str, str, Callable[..., httpx.Response]]]:
-        network = r"sites/([^/]+)/networks/([^/]+)"
+    def _routes(self) -> list[tuple[str, str, Handler]]:
         return [
             ("info", "GET", lambda _: _json({"applicationVersion": "11.1.61"})),
             ("sites", "GET", lambda request: _page(request, self.sites)),
-            (r"sites/([^/]+)/networks", "GET", self._list_networks),
-            (r"sites/([^/]+)/networks", "POST", self._create),
-            (network, "GET", self._get),
-            (network, "PUT", self._update),
-            (network, "DELETE", self._delete),
-            (network + "/references", "GET", self._references),
+            (r"sites/([^/]+)/networks/([^/]+)/references", "GET", self._references),
+            *self._networks.routes(r"sites/([^/]+)/networks"),
+            *self._dns_policies.routes(r"sites/([^/]+)/dns/policies"),
         ]
-
-    def _site(self, site_id: str) -> dict[str, Wire] | None:
-        return self.networks.get(site_id)
-
-    def _list_networks(self, request: httpx.Request, site_id: str) -> httpx.Response:
-        networks = self._site(site_id)
-        if networks is None:
-            return _missing()
-        overview = [_overview(wire) for wire in networks.values()]
-        return _page(request, overview)
-
-    def _create(self, request: httpx.Request, site_id: str) -> httpx.Response:
-        networks = self._site(site_id)
-        if networks is None:
-            return _missing()
-        network_id = self.add_network(json.loads(request.content), UUID(site_id))
-        return _json(networks[network_id], status=201)
-
-    def _get(self, _: httpx.Request, site_id: str, network_id: str) -> httpx.Response:
-        found = (self._site(site_id) or {}).get(network_id)
-        return _missing() if found is None else _json(found)
-
-    def _update(
-        self, request: httpx.Request, site_id: str, network_id: str
-    ) -> httpx.Response:
-        networks = self._site(site_id) or {}
-        current = networks.get(network_id)
-        if current is None:
-            return _missing()
-        kept = {name: current[name] for name in ("id", "metadata", "default")}
-        networks[network_id] = {**kept, **json.loads(request.content)}
-        return _json(networks[network_id])
-
-    def _delete(
-        self, _: httpx.Request, site_id: str, network_id: str
-    ) -> httpx.Response:
-        networks = self._site(site_id) or {}
-        if networks.pop(network_id, None) is None:
-            return _missing()
-        return httpx.Response(200)
 
     def _references(
         self, _: httpx.Request, site_id: str, network_id: str
     ) -> httpx.Response:
-        if network_id not in (self._site(site_id) or {}):
+        if network_id not in self.networks.get(site_id, {}):
             return _missing()
         return _json(self.references.get(network_id, {"referenceResources": []}))
 

@@ -1,0 +1,5 @@
+exit code: 0
+--- stdout ---
+--- stderr ---
+The DNS policy 'nas.example.com' (A_RECORD, 192.0.2.10, 00000000-0000-4000-8000-000000000101) will be deleted.
+Deleted the DNS policy 'nas.example.com'.

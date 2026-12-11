@@ -8,6 +8,7 @@ import httpx
 
 from ucli.application.profiles import Connection
 from ucli.client import Client
+from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.networks import Networks
 from ucli.resources.sites import SiteId
 
@@ -33,6 +34,10 @@ class Console:
     async def networks(self) -> Networks:
         """The site's networks."""
         return self.client.networks(await self.site_id())
+
+    async def dns_policies(self) -> DnsPolicies:
+        """The site's DNS policies."""
+        return self.client.dns_policies(await self.site_id())
 
 
 @asynccontextmanager

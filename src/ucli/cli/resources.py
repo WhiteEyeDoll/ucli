@@ -1,0 +1,379 @@
+"""The commands every resource has, the same for each: ``list`` and ``get``,
+and, where a user can change it, ``create``, ``edit``, and ``delete``.
+
+A resource says what is its own, as a ``ReadableKind`` or an ``EditableKind``,
+and ``add_reading`` and ``add_editing`` give its command group the commands.
+Each follows *parse options, resolve what they refer to, act, render*. A
+change is confirmed before it is sent, and refused before anything is sent
+when nobody is there to confirm it and ``--yes`` did not.
+"""
+
+import asyncio
+from abc import ABC, abstractmethod
+from collections.abc import Collection, Mapping, Sequence
+from typing import Annotated
+from uuid import UUID
+
+import typer
+from pydantic import TypeAdapter
+
+from ucli.application import changes
+from ucli.application.console import Console
+from ucli.application.documents import (
+    as_yaml,
+    document,
+    document_of,
+    parsed,
+    with_settings,
+)
+from ucli.cli.completion import completing
+from ucli.cli.editing import (
+    confirm,
+    difference,
+    edited,
+    read_file,
+    require_confirmation,
+)
+from ucli.cli.invocation import Invocation, current
+from ucli.cli.output import Table, View, flatten, show
+from ucli.cli.templates import template
+from ucli.errors import InputError, UcliError
+from ucli.filters import parse
+from ucli.models import Item, Payload, WriteModel
+from ucli.resources.editable import Editable, EditableDetails
+from ucli.resources.listing import Detailed
+
+
+class ReadableKind[S: Item, D: Payload](ABC):
+    """What ``list`` and ``get`` need to know of a resource whose list holds
+    ``S`` and whose details are ``D``."""
+
+    noun: str
+    """What one is called, such as ``network``."""
+    plural: str
+    reference: str
+    """What names one, besides its ID, such as ``name``."""
+    filter_example: str
+    """A filter for the help, such as ``name.like('iot*')``."""
+    columns: tuple[str, ...]
+    """The list's column headings."""
+
+    @abstractmethod
+    async def opened(self, console: Console) -> Detailed[S, D]:
+        """The resource of ``console``'s site."""
+
+    @abstractmethod
+    def name(self, item: S | D) -> str:
+        """What names ``item``, as ``reference`` says."""
+
+    @abstractmethod
+    def row(self, item: S) -> tuple[str, ...]:
+        """``item``'s cells under ``columns``."""
+
+    def views(self, item: D) -> tuple[View, ...]:
+        """``item`` in full, as a table shows it."""
+        return (flatten(document(item)),)
+
+    async def names(self, console: Console) -> list[str]:
+        """What names each one of ``console``'s site, for completion."""
+        return [self.name(item) for item in await (await self.opened(console)).list()]
+
+    def argument(self) -> typer.models.ArgumentInfo:
+        """The argument that names one, or gives its ID."""
+        return typer.Argument(
+            metavar=self.noun.lower().replace(" ", "-"),
+            help=f"The {self.noun}'s {self.reference} or ID.",
+            autocompletion=completing(self.names),
+        )
+
+
+class EditableKind[S: Item, D: EditableDetails, W: WriteModel](ReadableKind[S, D]):
+    """What ``create``, ``edit``, and ``delete`` need to know too, of a
+    resource whose creates and updates send ``W``."""
+
+    write: TypeAdapter[W]
+    kept: Collection[str]
+    """The wire names of what the console keeps itself, which a file read
+    for a write ignores."""
+    shape: str
+    """What decides a new one's fields, such as ``management type``."""
+    templates: Mapping[str, type[W]]
+    """The write model of each shape, by its value."""
+
+    @abstractmethod
+    async def opened(self, console: Console) -> Editable[S, D, W]:
+        """The resource of ``console``'s site."""
+
+    @abstractmethod
+    def identified(self, item: D) -> str:
+        """``item``'s name, and what tells it from others of that name."""
+
+    async def warning(self, console: Console, resource_id: UUID) -> str | None:
+        """What to show, besides the item, before ``resource_id`` is
+        deleted; None for nothing."""
+        return None
+
+    def read(self, given: Mapping[str, object]) -> W:
+        """``given``, a file's fields, as what to write."""
+        return parsed(given, self.write, ignored=self.kept)
+
+
+def add_reading[S: Item, D: Payload](
+    app: typer.Typer, kind: ReadableKind[S, D]
+) -> None:
+    """Give ``app`` the commands ``list`` and ``get`` of ``kind``."""
+
+    @app.command("list", help=f"List a site's {kind.plural}.")
+    def list_(
+        context: typer.Context,
+        *,
+        filter_text: Annotated[
+            str | None,
+            typer.Option(
+                "--filter",
+                metavar="EXPR",
+                help=f"Only the {kind.plural} this filter matches, such as "
+                f'"{kind.filter_example}".',
+            ),
+        ] = None,
+        limit: Annotated[
+            int | None, typer.Option(min=1, help=f"At most this many {kind.plural}.")
+        ] = None,
+    ) -> None:
+        _list(current(context), kind, filter_text=filter_text, limit=limit)
+
+    @app.command("get", help=f"Show a {kind.noun} in full.")
+    def get(context: typer.Context, reference: Annotated[str, kind.argument()]) -> None:
+        invocation = current(context)
+
+        async def got() -> D:
+            async with invocation.console() as console:
+                resource = await kind.opened(console)
+                return await resource.get(await resource.resolve(reference))
+
+        show_details(invocation, kind, asyncio.run(got()))
+
+
+def add_editing[S: Item, D: EditableDetails, W: WriteModel](
+    app: typer.Typer, kind: EditableKind[S, D, W]
+) -> None:
+    """Give ``app`` the commands ``create``, ``edit``, and ``delete`` of
+    ``kind``."""
+    file_option = typer.Option(
+        "--file",
+        "-f",
+        metavar="FILE",
+        help=f"Read the {kind.noun} from FILE, in YAML or JSON; - for standard input.",
+    )
+    yes_option = typer.Option("--yes", "-y", help="Confirm the change in advance.")
+
+    @app.command(
+        "create",
+        help=f"Create a {kind.noun} from a file, or in the editor from a template.",
+    )
+    def create(
+        context: typer.Context,
+        *,
+        file: Annotated[str | None, file_option] = None,
+        yes: Annotated[bool, yes_option] = False,
+    ) -> None:
+        _create(current(context), kind, file=file, yes=yes)
+
+    @app.command(
+        "edit",
+        help=f"Change a {kind.noun} in the editor, from a file, or field by field.",
+    )
+    def edit(
+        context: typer.Context,
+        reference: Annotated[str, kind.argument()],
+        *,
+        file: Annotated[str | None, file_option] = None,
+        settings: Annotated[
+            list[str] | None,
+            typer.Option(
+                "--set",
+                metavar="FIELD=VALUE",
+                help="Set one field, such as enabled=false; repeat for more.",
+            ),
+        ] = None,
+        yes: Annotated[bool, yes_option] = False,
+    ) -> None:
+        _edit(
+            current(context),
+            kind,
+            reference,
+            file=file,
+            settings=settings or (),
+            yes=yes,
+        )
+
+    @app.command(
+        "delete",
+        help=f"Delete a {kind.noun}, once its {kind.reference} is typed to confirm it.",
+    )
+    def delete(
+        context: typer.Context,
+        reference: Annotated[str, kind.argument()],
+        *,
+        yes: Annotated[bool, yes_option] = False,
+    ) -> None:
+        _delete(current(context), kind, reference, yes=yes)
+
+
+def show_details[S: Item, D: Payload](
+    invocation: Invocation, kind: ReadableKind[S, D], item: D
+) -> None:
+    """Print ``item``, one of ``kind`` in full."""
+    show(invocation.output, document(item), *kind.views(item))
+
+
+def _list[S: Item, D: Payload](
+    invocation: Invocation,
+    kind: ReadableKind[S, D],
+    *,
+    filter_text: str | None,
+    limit: int | None,
+) -> None:
+    where = None if filter_text is None else parse(filter_text)
+
+    async def listed() -> tuple[S, ...]:
+        async with invocation.console() as console:
+            return await (await kind.opened(console)).list(where=where, limit=limit)
+
+    items = asyncio.run(listed())
+    table = Table(columns=kind.columns, rows=tuple(map(kind.row, items)))
+    show(invocation.output, [document(item) for item in items], table)
+
+
+def _create[S: Item, D: EditableDetails, W: WriteModel](
+    invocation: Invocation, kind: EditableKind[S, D, W], *, file: str | None, yes: bool
+) -> None:
+    require_confirmation(invocation, yes=yes)
+    if file is None:
+        invocation.require_terminal(f"give the {kind.noun} with -f FILE.")
+        write = _drafted(invocation, kind)
+    else:
+        write = kind.read(_document(read_file(invocation, file)))
+
+    def confirmed(shown: W) -> None:
+        confirm(invocation, as_yaml(shown), yes=yes)
+
+    async def created() -> D:
+        async with invocation.console() as console:
+            return await changes.create(
+                await kind.opened(console), write, confirm=confirmed
+            )
+
+    show_details(invocation, kind, asyncio.run(created()))
+
+
+def _edit[S: Item, D: EditableDetails, W: WriteModel](  # noqa: PLR0913 - the options of edit
+    invocation: Invocation,
+    kind: EditableKind[S, D, W],
+    reference: str,
+    *,
+    file: str | None,
+    settings: Sequence[str],
+    yes: bool,
+) -> None:
+    if file is not None and settings:
+        raise InputError("Give either -f or --set, not both.")
+    require_confirmation(invocation, yes=yes)
+    if file is None and not settings:
+        invocation.require_terminal("give the change with -f FILE or --set.")
+    given = None if file is None else _document(read_file(invocation, file))
+
+    def made(now: W) -> W:
+        if given is not None:
+            return kind.read(given)
+        if settings:
+            return kind.read(with_settings(now.to_wire(), settings))
+        return edited(invocation, as_yaml(now), kind.read)
+
+    def confirmed(now: W, after: W) -> None:
+        confirm(invocation, difference(now, after), yes=yes)
+
+    async def changed() -> D | None:
+        async with invocation.console() as console:
+            resource = await kind.opened(console)
+            return await changes.change(
+                resource,
+                await resource.resolve(reference),
+                changed=made,
+                confirm=confirmed,
+            )
+
+    result = asyncio.run(changed())
+    if result is None:
+        typer.echo(f"The {kind.noun} already is as given; nothing was sent.", err=True)
+        return
+    show_details(invocation, kind, result)
+
+
+def _delete[S: Item, D: EditableDetails, W: WriteModel](
+    invocation: Invocation, kind: EditableKind[S, D, W], reference: str, *, yes: bool
+) -> None:
+    require_confirmation(invocation, yes=yes)
+
+    async def deleted() -> D:
+        async with invocation.console() as console:
+            resource = await kind.opened(console)
+            resource_id = await resource.resolve(reference)
+            warning = await kind.warning(console, resource_id)
+
+            def confirmed(shown: D) -> None:
+                _confirm_deletion(
+                    invocation, kind, item=shown, warning=warning, yes=yes
+                )
+
+            return await changes.delete(resource, resource_id, confirm=confirmed)
+
+    gone = asyncio.run(deleted())
+    typer.echo(f"Deleted the {kind.noun} '{kind.name(gone)}'.", err=True)
+
+
+def _confirm_deletion[S: Item, D: EditableDetails, W: WriteModel](
+    invocation: Invocation,
+    kind: EditableKind[S, D, W],
+    *,
+    item: D,
+    warning: str | None,
+    yes: bool,
+) -> None:
+    """Show what will be deleted, and go on only when the user types its
+    name, or ``--yes`` confirmed it."""
+    typer.echo(f"The {kind.noun} {kind.identified(item)} will be deleted.", err=True)
+    if warning is not None:
+        typer.echo(warning, err=True)
+    if yes:
+        return
+    answer = invocation.runtime.terminal.prompt(
+        f"Type the {kind.noun}'s {kind.reference} to delete it"
+    )
+    if answer != kind.name(item):
+        raise UcliError(
+            f"The {kind.reference} did not match; nothing was deleted.",
+            code="cancelled",
+        )
+
+
+def _document(text: str) -> dict[str, object]:
+    found = document_of(text)
+    if found is None:
+        raise InputError("The file is empty.")
+    return found
+
+
+def _drafted[S: Item, D: EditableDetails, W: WriteModel](
+    invocation: Invocation, kind: EditableKind[S, D, W]
+) -> W:
+    """What the user writes in the editor, from the template of the shape
+    they choose."""
+    choices = ", ".join(kind.templates)
+    answer = invocation.runtime.terminal.prompt(
+        f"{kind.shape.capitalize()} ({choices})"
+    ).upper()
+    chosen = kind.templates.get(answer)
+    if chosen is None:
+        raise InputError(f"The {kind.shape} is one of {choices}.")
+    return edited(invocation, template(chosen), kind.read)

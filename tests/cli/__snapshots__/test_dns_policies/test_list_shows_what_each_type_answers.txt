@@ -1,0 +1,11 @@
+exit code: 0
+--- stdout ---
+DOMAIN             TYPE            ANSWER                                                   ENABLED  ID
+nas.example.com    A_RECORD        192.0.2.10                                               true     00000000-0000-4000-8000-000000000101
+nas.example.com    AAAA_RECORD     2001:db8::10                                             true     00000000-0000-4000-8000-000000000102
+files.example.com  CNAME_RECORD    nas.example.com                                          false    00000000-0000-4000-8000-000000000103
+example.com        MX_RECORD       mail.example.com (priority 10)                           true     00000000-0000-4000-8000-000000000104
+example.com        SRV_RECORD      _ldap._tcp ldap.example.com:389 (priority 10, weight 5)  true     00000000-0000-4000-8000-000000000105
+example.com        TXT_RECORD      v=spf1 -all                                              true     00000000-0000-4000-8000-000000000106
+corp.example.com   FORWARD_DOMAIN  forwarded to 2001:db8::53                                true     00000000-0000-4000-8000-000000000107
+--- stderr ---

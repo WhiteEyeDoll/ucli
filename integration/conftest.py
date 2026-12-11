@@ -4,8 +4,9 @@
 It is not part of ``uv run pytest``, whose ``testpaths`` leave it out; run it
 with ``uv run pytest integration``. The socket guard stays on: the server
 answers on 127.0.0.1, and the suite refuses any other address. Every network
-it creates is named ``ucli-live-TAG-...``, with a tag new for each run, and
-whatever a run leaves is deleted when it ends.
+it creates, and every DNS policy's domain, is named ``ucli-live-TAG-...``,
+with a tag new for each run, and whatever a run leaves is deleted when it
+ends.
 """
 
 import asyncio
@@ -101,10 +102,16 @@ def leave_nothing(server: ServerState, tag: str) -> Iterator[None]:
 
     async def clean() -> None:
         async with client_of(server) as session:
-            site = session.networks(UUID(server.site_id))
-            for network in await site.list(
+            site_id = UUID(server.site_id)
+            networks = session.networks(site_id)
+            for network in await networks.list(
                 where=field("name").like(f"{PREFIX}-{tag}-*")
             ):
-                await site.delete(network.id)
+                await networks.delete(network.id)
+            policies = session.dns_policies(site_id)
+            for policy in await policies.list(
+                where=field("domain").like(f"{PREFIX}-{tag}-*")
+            ):
+                await policies.delete(policy.id)
 
     asyncio.run(clean())

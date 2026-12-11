@@ -11,7 +11,7 @@ import hashlib
 import ssl
 from collections.abc import Mapping
 from contextlib import suppress
-from typing import Literal, Protocol
+from typing import Literal
 from uuid import UUID
 
 import httpx
@@ -25,7 +25,7 @@ from ucli.errors import (
     TransportError,
     UcliError,
 )
-from ucli.models import Payload, Record, WriteModel, problems
+from ucli.models import Item, Payload, Record, WriteModel, problems
 
 API_PATH = "/proxy/network/integration/v1/"
 PAGE_SIZE = 200
@@ -168,13 +168,6 @@ async def _handshake(
             await writer.wait_closed()
 
 
-class Identified(Protocol):
-    """An item of a list, which pagination tells apart by its ID."""
-
-    @property
-    def id(self) -> UUID: ...
-
-
 class Page[T](Payload):
     """One page of a list endpoint."""
 
@@ -253,7 +246,7 @@ class Transport:
         """Delete the resource at ``path``, once."""
         await self._request("DELETE", path, params=params)
 
-    async def pages[T: Identified](
+    async def pages[T: Item](
         self,
         path: str,
         page: TypeAdapter[Page[T]],
