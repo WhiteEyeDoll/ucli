@@ -1,6 +1,6 @@
 """Firewall policies against the test server: policies of many shapes
-created, changed, and deleted; filtering by zone; and the derived policies
-nobody may change."""
+created, changed, and deleted; filtering by zone; the order of a zone pair,
+and moving a policy in it; and the derived policies nobody may change."""
 
 import json
 from collections.abc import Callable
@@ -21,6 +21,7 @@ from ucli.filters import field
 from ucli.resources.firewall_policies import FirewallPolicies, FirewallPolicyWrite
 from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
+from ucli.resources.ordering import Placement
 
 
 @pytest.fixture
@@ -107,3 +108,22 @@ async def test_a_derived_policy_is_neither_updated_nor_deleted(
     assert raised.value.api_code == (
         "api.firewall.policy.operation.derived-firewall-policy-deletion-forbidden"
     )
+
+
+async def test_a_new_policy_goes_last_before_the_system_defined_ones_and_moves(
+    policies: FirewallPolicies,
+    on_server: Callable[[dict[str, object]], FirewallPolicyWrite],
+):
+    made = [
+        (await policies.create(on_server(wire))).id for wire in FIREWALL_POLICIES[:3]
+    ]
+    pair = (await policies.get(made[0])).zone_pair()
+    order = policies.order(pair)
+
+    now = await order.ordering()
+    assert now.before_system_defined[-3:] == tuple(made)
+
+    moved = now.placed(made[0], Placement(side="after", other="SYSTEM_DEFINED"))
+    assert await order.reorder(moved) == moved
+    assert (await policies.get(made[0])).index >= 40000
+    assert (await order.ordering()).after_system_defined[0] == made[0]

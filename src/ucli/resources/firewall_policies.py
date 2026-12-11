@@ -12,19 +12,22 @@ The console makes policies of its own, derived from the site's settings,
 which nobody may change or delete, and which may have no name. Within each
 pair of zones, the policies apply in order, by their ``index``: the
 user-defined ones before the system-defined ones from 10000, those after
-them from 40000.
+them from 40000. A new policy goes last before the system-defined ones, and
+only the ordering endpoint, of one pair of zones, moves one; it may move a
+policy from before the system-defined ones to after them.
 """
 
 import datetime
+from collections.abc import Sequence
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field, TypeAdapter
 
-from ucli.errors import UnwritableError
+from ucli.errors import InputError, UnwritableError
 from ucli.filters import EQUALITY, LIKE, Filterable, FilterProperty
-from ucli.models import Metadata, SetOf, Settings, WriteModel
+from ucli.models import Metadata, Payload, Record, SetOf, Settings, WriteModel
 from ucli.resources.devices import MacAddress
 from ucli.resources.editable import (
     Editable,
@@ -35,6 +38,7 @@ from ucli.resources.editable import (
 from ucli.resources.firewall_zones import FirewallZoneId
 from ucli.resources.listing import Endpoint
 from ucli.resources.networks import NetworkId
+from ucli.resources.ordering import Placement, placed
 from ucli.resources.sites import SiteId
 from ucli.resources.traffic_matching_lists import (
     PortMatching,
@@ -588,6 +592,14 @@ class FirewallPolicyWrite(_Policy, WriteModel):
     """The policy's name."""
 
 
+class ZonePair(Record):
+    """Traffic's way from one firewall zone to another: a policy's source
+    and destination zones, whose policies apply in an order of their own."""
+
+    source: FirewallZoneId
+    destination: FirewallZoneId
+
+
 # What a list and a get return: a policy's settings, and what the console
 # keeps itself.
 
@@ -615,6 +627,12 @@ class FirewallPolicy(_Policy, _Read):
         self.require_changeable()
         return unchanged(self, FirewallPolicyWrite)
 
+    def zone_pair(self) -> ZonePair:
+        """The zones the policy is between, whose order it has a place in."""
+        return ZonePair(
+            source=self.source.zone_id, destination=self.destination.zone_id
+        )
+
     def require_changeable(self) -> None:
         # The console refuses to change a policy it derives from other
         # settings, with 400 derived-firewall-policy-update-forbidden, and
@@ -626,6 +644,66 @@ class FirewallPolicy(_Policy, _Read):
                 fields=(),
                 code="not_configurable",
             )
+
+
+# The order the user-defined policies between one pair of zones apply in.
+
+
+type Slot = FirewallPolicyId | Literal["SYSTEM_DEFINED"]
+"""A place in a zone pair's order: a user-defined policy, or the
+system-defined policies, which apply between those before and those after
+them."""
+
+
+class PolicyOrder(Settings):
+    """The user-defined policies of a zone pair, in the order they apply."""
+
+    before_system_defined: tuple[FirewallPolicyId, ...]
+    """The IDs of the policies that apply before the system-defined ones,
+    the first first."""
+    after_system_defined: tuple[FirewallPolicyId, ...]
+    """The IDs of the policies that apply after the system-defined ones, the
+    first first."""
+
+    def slots(self) -> tuple[Slot, ...]:
+        """The whole order, the system-defined policies in their place."""
+        before, after = self.before_system_defined, self.after_system_defined
+        return (*before, "SYSTEM_DEFINED", *after)
+
+    def placed(
+        self, moving: FirewallPolicyId, placement: Placement[Slot]
+    ) -> PolicyOrder:
+        """The order with ``moving`` where ``placement`` says, which may be
+        on the other side of the system-defined policies."""
+        if placement.other not in self.slots():
+            raise InputError(
+                f"The firewall policy {placement.other} is not a user-defined "
+                f"policy between the same zones."
+            )
+        moved = placed(self.slots(), moving, placement, noun="firewall policy")
+        at = moved.index("SYSTEM_DEFINED")
+        return PolicyOrder(
+            before_system_defined=_policies(moved[:at]),
+            after_system_defined=_policies(moved[at + 1 :]),
+        )
+
+
+def _policies(slots: Sequence[Slot]) -> tuple[FirewallPolicyId, ...]:
+    return tuple(slot for slot in slots if isinstance(slot, UUID))
+
+
+class _Ordering(Settings):
+    ordered_firewall_policy_ids: PolicyOrder
+    """The user-defined policies, in the order they apply."""
+
+
+class FirewallPolicyOrdering(_Ordering, Payload):
+    pass
+
+
+class FirewallPolicyOrderingWrite(_Ordering, WriteModel):
+    """A new order of a zone pair's user-defined policies, each of them
+    once."""
 
 
 FIREWALL_POLICY_FILTERS = Filterable(
@@ -640,6 +718,7 @@ FIREWALL_POLICY_FILTERS = Filterable(
 
 _PAGE = TypeAdapter(Page[FirewallPolicy])
 _POLICY = TypeAdapter(FirewallPolicy)
+_ORDERING = TypeAdapter(FirewallPolicyOrdering)
 
 
 class FirewallPolicies(Editable[FirewallPolicy, FirewallPolicy, FirewallPolicyWrite]):
@@ -656,3 +735,40 @@ class FirewallPolicies(Editable[FirewallPolicy, FirewallPolicy, FirewallPolicyWr
             page=_PAGE,
             details=_POLICY,
         )
+
+    def order(self, pair: ZonePair) -> ZonePairOrder:
+        """The order of the user-defined policies of ``pair``; opening it
+        sends nothing."""
+        return ZonePairOrder(
+            self._transport, f"{self._endpoint.path}/ordering", pair=pair
+        )
+
+
+class ZonePairOrder:
+    """The order the user-defined firewall policies of the zone pair
+    ``pair`` apply in, at ``path``, which is read, and replaced, whole."""
+
+    def __init__(self, transport: Transport, path: str, *, pair: ZonePair) -> None:
+        self._transport = transport
+        self._path = path
+        self._params = {
+            "sourceFirewallZoneId": str(pair.source),
+            "destinationFirewallZoneId": str(pair.destination),
+        }
+
+    async def ordering(self) -> PolicyOrder:
+        """The policies, in the order they apply."""
+        found = await self._transport.get(self._path, _ORDERING, params=self._params)
+        return found.ordered_firewall_policy_ids
+
+    async def reorder(self, ordered: PolicyOrder, /) -> PolicyOrder:
+        """Make the policies apply in the order ``ordered`` gives, which
+        holds each of them once; the order the console then has."""
+        changed = await self._transport.send(
+            "PUT",
+            self._path,
+            body=FirewallPolicyOrderingWrite(ordered_firewall_policy_ids=ordered),
+            parsed=_ORDERING,
+            params=self._params,
+        )
+        return changed.ordered_firewall_policy_ids

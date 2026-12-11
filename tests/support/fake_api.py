@@ -491,9 +491,10 @@ DERIVED_FIREWALL_POLICY: Wire = {
 
 class _Items:
     """One resource's items, by site, as the console holds them. A created
-    item gets an ID from ``numbered``, and ``made``; an update leaves them;
-    and a list shows what ``shown`` makes of each, with a total of only
-    what a filter matches unless ``total_counts_filter`` is false."""
+    item gets an ID from ``numbered``, and ``made``; an update leaves them,
+    and an index; and a list shows what ``shown`` makes of each, with a
+    total of only what a filter matches unless ``total_counts_filter`` is
+    false."""
 
     def __init__(
         self,
@@ -558,7 +559,11 @@ class _Items:
         current = items.get(item_id)
         if current is None:
             return _missing()
-        kept = {name: current[name] for name in ("id", *self.made)}
+        kept = {
+            name: current[name]
+            for name in ("id", "index", *self.made)
+            if name in current
+        }
         items[item_id] = {**kept, **json.loads(request.content)}
         return _json(items[item_id])
 
@@ -600,7 +605,7 @@ class _Ordered(_Items):
         self._renumber(site_id)
         return response
 
-    def ordering(self, _: httpx.Request, site_id: str) -> httpx.Response:
+    def ordering(self, request: httpx.Request, site_id: str) -> httpx.Response:
         if site_id not in self.by_site:
             return _missing()
         return _json({"orderedAclRuleIds": list(self.by_site[site_id])})
@@ -610,7 +615,9 @@ class _Ordered(_Items):
         if items is None:
             return _missing()
         ordered = json.loads(request.content)["orderedAclRuleIds"]
-        refusal = _misordered(ordered, items)
+        refusal = _misordered(
+            ordered, items, code="api.acl-rule", one="ACL rule", many="ACL rules"
+        )
         if refusal is not None:
             return refusal
         self.by_site[site_id] = {item_id: items[item_id] for item_id in ordered}
@@ -622,29 +629,121 @@ class _Ordered(_Items):
             wire["index"] = index
 
 
-def _misordered(ordered: list[str], items: Mapping[str, Wire]) -> httpx.Response | None:
-    """The test server's refusal of ``ordered`` as an order of ``items``;
-    None if it takes it."""
+class _PairOrdered(_Ordered):
+    """Items that apply in an order of each pair of zones, as firewall
+    policies do: a user-defined one's ``index`` is from 10000 before the
+    system-defined ones and from 40000 after them, a new one goes last
+    before them, and a pair's order is read, and replaced, whole at
+    ``ordering``."""
+
+    def add(self, wire: Wire, site_id: str) -> str:
+        if "index" in wire:
+            return super().add(wire, site_id)
+        before = [
+            int(str(item["index"]))
+            for item in self._of(site_id, _pair_of(wire))
+            if int(str(item["index"])) < _AFTER
+        ]
+        index = max(before, default=_BEFORE - 1) + 1
+        return super().add({**wire, "index": index}, site_id)
+
+    def ordering(self, request: httpx.Request, site_id: str) -> httpx.Response:
+        if site_id not in self.by_site:
+            return _missing()
+        found = self._of(site_id, _requested_pair(request))
+        ids = {
+            "beforeSystemDefined": [
+                item["id"] for item in found if int(str(item["index"])) < _AFTER
+            ],
+            "afterSystemDefined": [
+                item["id"] for item in found if int(str(item["index"])) >= _AFTER
+            ],
+        }
+        return _json({"orderedFirewallPolicyIds": ids})
+
+    def reordered(self, request: httpx.Request, site_id: str) -> httpx.Response:
+        if site_id not in self.by_site:
+            return _missing()
+        pair = _requested_pair(request)
+        found = {str(item["id"]): item for item in self._of(site_id, pair)}
+        ordered = json.loads(request.content)["orderedFirewallPolicyIds"]
+        before, after = ordered["beforeSystemDefined"], ordered["afterSystemDefined"]
+        refusal = _misordered(
+            [*before, *after],
+            found,
+            code="api.firewall.policy",
+            one="firewall policy",
+            many="firewall policies",
+        )
+        if refusal is not None:
+            return refusal
+        for start, part in ((_BEFORE, before), (_AFTER, after)):
+            for offset, item_id in enumerate(part):
+                found[item_id]["index"] = start + offset
+        return self.ordering(request, site_id)
+
+    def _renumber(self, site_id: str) -> None:
+        """Nothing: a policy keeps its index until a reorder."""
+
+    def _of(self, site_id: str, pair: tuple[str, str]) -> list[Wire]:
+        """The user-defined items of ``pair``, in their order."""
+        found = [
+            item
+            for item in self.by_site[site_id].values()
+            if _pair_of(item) == pair
+            and _lookup(item, "metadata.origin") == "USER_DEFINED"
+        ]
+        return sorted(found, key=lambda item: int(str(item["index"])))
+
+
+_BEFORE = 10000
+_AFTER = 40000
+
+
+def _requested_pair(request: httpx.Request) -> tuple[str, str]:
+    return (
+        request.url.params["sourceFirewallZoneId"],
+        request.url.params["destinationFirewallZoneId"],
+    )
+
+
+def _pair_of(policy: Wire) -> tuple[str, str]:
+    return (
+        str(_lookup(policy, "source.zoneId")),
+        str(_lookup(policy, "destination.zoneId")),
+    )
+
+
+def _misordered(
+    ordered: list[str], items: Mapping[str, Wire], *, code: str, one: str, many: str
+) -> httpx.Response | None:
+    """The test server's refusal of ``ordered`` as an order of ``items``,
+    each ``one`` of ``many``, with codes under ``code``; None if it takes
+    it."""
     for position, item_id in enumerate(ordered):
         if item_id not in items:
             return _error(
                 400,
                 "api.request.invalid-reference",
-                f"ACL Rule with id={item_id} does not exist",
+                f"{one} with id={item_id} does not exist",
             )
         if item_id in ordered[:position]:
             return _error(
                 400,
-                "api.acl-rule.ordering.duplicate-acl-rule-id",
-                f"Duplicate ACL rule id={item_id}",
+                f"{code}.ordering.duplicate-{_slug(one)}-id",
+                f"Duplicate {one} id={item_id}",
             )
     if len(ordered) != len(items):
         return _error(
             400,
-            "api.acl-rule.ordering.not-all-acl-rules-specified",
-            "Not all ACL rules specified",
+            f"{code}.ordering.not-all-{_slug(many)}-specified",
+            f"Not all {many} specified",
         )
     return None
+
+
+def _slug(noun: str) -> str:
+    return noun.lower().replace(" ", "-")
 
 
 class FakeApi:
@@ -674,8 +773,8 @@ class FakeApi:
         self._firewall_zones = _Items(
             self.sites, self._numbered, made=user_defined, total_counts_filter=False
         )
-        self._firewall_policies = _Items(
-            self.sites, self._numbered, made={**user_defined, "index": 10000}
+        self._firewall_policies = _PairOrdered(
+            self.sites, self._numbered, made=user_defined
         )
         self.networks = self._networks.by_site
         """Each site's networks, by ID, in their wire form."""

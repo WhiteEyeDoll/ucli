@@ -1,8 +1,10 @@
 """The commands every resource has, the same for each: ``list`` and ``get``,
-and, where a user can change it, ``create``, ``edit``, and ``delete``.
+and, where a user can change it, ``create``, ``edit``, and ``delete``; and
+``move``, where its items apply in an order.
 
-A resource says what is its own, as a ``ReadableKind`` or an ``EditableKind``,
-and ``add_reading`` and ``add_editing`` give its command group the commands.
+A resource says what is its own, as a ``ReadableKind``, an ``EditableKind``,
+or an ``OrderedKind``, and ``add_reading``, ``add_editing``, and
+``add_moving`` give its command group the commands.
 Each follows *parse options, resolve what they refer to, act, render*. A
 change is confirmed before it is sent, and refused before anything is sent
 when nobody is there to confirm it and ``--yes`` did not.
@@ -18,6 +20,7 @@ import typer
 from pydantic import TypeAdapter
 
 from ucli.application import changes
+from ucli.application.changes import Reorderable
 from ucli.application.console import Console
 from ucli.application.documents import (
     as_yaml,
@@ -42,6 +45,7 @@ from ucli.filters import parse
 from ucli.models import Item, Payload, Record, WriteModel
 from ucli.resources.editable import Editable, EditableDetails
 from ucli.resources.listing import Detailed
+from ucli.resources.ordering import Placement, Side
 
 YES_OPTION = typer.Option("--yes", "-y", help="Confirm the change in advance.")
 """The option of every command that changes something."""
@@ -127,6 +131,38 @@ class EditableKind[S: Item, D: EditableDetails, W: WriteModel](ReadableKind[S, D
     def read(self, given: Mapping[str, object]) -> W:
         """``given``, a file's fields, as what to write."""
         return parsed(given, self.write, ignored=self.kept)
+
+
+class OrderedKind[S: Item, D: EditableDetails, W: WriteModel, O, T](
+    EditableKind[S, D, W]
+):
+    """What ``move`` needs to know too, of a resource whose items apply in
+    an order, ``O``, of places ``T``, such as their IDs."""
+
+    @abstractmethod
+    async def order_of(self, console: Console, moving: UUID) -> Reorderable[O]:
+        """The order the item ``moving`` has a place in."""
+
+    @abstractmethod
+    async def sharing(self, console: Console, moving: UUID) -> Sequence[S]:
+        """The items of the order ``moving`` has a place in."""
+
+    @abstractmethod
+    async def place(self, console: Console, reference: str) -> T:
+        """The place ``reference``, given to ``--before`` or ``--after``,
+        names."""
+
+    @abstractmethod
+    def moved(self, order: O, moving: UUID, placement: Placement[T]) -> O:
+        """``order`` with ``moving`` where ``placement`` says."""
+
+    @abstractmethod
+    def places(self, order: O) -> Sequence[T]:
+        """``order``'s places, the first first."""
+
+    def place_help(self, side: Side) -> str:
+        """What ``--before`` or ``--after`` takes."""
+        return f"Move it just {side} this {self.noun}, by {self.reference} or ID."
 
 
 def add_reading[S: Item, D: Payload](
@@ -231,6 +267,42 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
         yes: Annotated[bool, YES_OPTION] = False,
     ) -> None:
         _delete(current(context), kind, reference, yes=yes)
+
+
+def add_moving[S: Item, D: EditableDetails, W: WriteModel, O, T](
+    app: typer.Typer, kind: OrderedKind[S, D, W, O, T]
+) -> None:
+    """Give ``app`` the command ``move`` of ``kind``."""
+
+    def other_option(side: Side) -> typer.models.OptionInfo:
+        return typer.Option(
+            f"--{side}",
+            metavar=kind.noun.lower().replace(" ", "-"),
+            help=kind.place_help(side),
+            autocompletion=completing(kind.names),
+        )
+
+    @app.command(
+        "move",
+        help=f"Move {kind.article} {kind.noun} just before or after another, which "
+        f"changes the order the {kind.plural} apply in.",
+    )
+    def move(
+        context: typer.Context,
+        reference: Annotated[str, kind.argument()],
+        *,
+        before: Annotated[str | None, other_option("before")] = None,
+        after: Annotated[str | None, other_option("after")] = None,
+        yes: Annotated[bool, YES_OPTION] = False,
+    ) -> None:
+        match before, after:
+            case str(other), None:
+                placement = Placement(side="before", other=other)
+            case None, str(other):
+                placement = Placement(side="after", other=other)
+            case _:
+                raise InputError("Give either --before or --after.")
+        _move(current(context), kind, reference, placement=placement, yes=yes)
 
 
 def show_details[S: Item, D: Payload](
@@ -368,6 +440,61 @@ def _delete[S: Item, D: EditableDetails, W: WriteModel](
 
     gone = asyncio.run(deleted())
     typer.echo(f"Deleted the {kind.noun} '{kind.name(gone)}'.", err=True)
+
+
+def _move[S: Item, D: EditableDetails, W: WriteModel, O, T](
+    invocation: Invocation,
+    kind: OrderedKind[S, D, W, O, T],
+    reference: str,
+    *,
+    placement: Placement[str],
+    yes: bool,
+) -> None:
+    require_confirmation(invocation, yes=yes)
+
+    async def moved() -> Listed[S] | None:
+        async with invocation.console() as console:
+            resource = await kind.opened(console)
+            moving = await resource.resolve(reference)
+            where = Placement(
+                side=placement.side, other=await kind.place(console, placement.other)
+            )
+            named = {
+                item.id: kind.name(item) for item in await kind.sharing(console, moving)
+            }
+
+            def shown(order: O) -> str:
+                return _lines(kind.places(order), named)
+
+            def confirmed(now: O, then: O) -> None:
+                confirm(invocation, difference(shown(now), shown(then)), yes=yes)
+
+            changed = await changes.reorder(
+                await kind.order_of(console, moving),
+                changed=lambda order: kind.moved(order, moving, where),
+                confirm=confirmed,
+            )
+            if changed is None:
+                return None
+            now = await kind.sharing(console, moving)
+            return await listed(invocation, kind, now, console=console)
+
+    result = asyncio.run(moved())
+    if result is None:
+        typer.echo(f"The {kind.noun} already is there; nothing was sent.", err=True)
+        return
+    show_list(invocation, result)
+
+
+def _lines(places: Sequence[object], named: Mapping[UUID, str]) -> str:
+    """``places`` as lines, the first first: each item's name and ID, and
+    what is no item, such as the system-defined policies, as it is."""
+    return "".join(
+        f"{named[place]} ({place})\n"
+        if isinstance(place, UUID) and place in named
+        else f"({place})\n"
+        for place in places
+    )
 
 
 def _confirm_deletion[S: Item, D: EditableDetails, W: WriteModel](

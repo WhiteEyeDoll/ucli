@@ -18,9 +18,18 @@ from tests.support.fake_api import (
     Wire,
 )
 from ucli.client import Client
-from ucli.errors import UnwritableError
+from ucli.errors import ApiError, InputError, UnwritableError
 from ucli.filters import field
-from ucli.resources.firewall_policies import FirewallPolicies, FirewallPolicyWrite
+from ucli.resources.firewall_policies import (
+    FirewallPolicies,
+    FirewallPolicyWrite,
+    PolicyOrder,
+    Slot,
+    ZonePair,
+)
+from ucli.resources.ordering import Placement, Side
+
+A, B, C, D = (UUID(int=number) for number in range(1, 5))
 
 
 @pytest.fixture
@@ -91,3 +100,71 @@ async def test_a_derived_policy_is_not_updated(
 
     assert raised.value.code == "not_configurable"
     assert all(request.method == "GET" for request in api.requests)
+
+
+async def test_a_zone_pairs_order_is_read_and_replaced_whole(
+    policies: FirewallPolicies, api: FakeApi
+) -> None:
+    # The samples are all from Internal to External; the derived policy is
+    # in no order.
+    ids = [UUID(api.add_firewall_policy(wire)) for wire in FIREWALL_POLICIES[:3]]
+    api.add_firewall_policy(DERIVED_FIREWALL_POLICY)
+    order = policies.order(
+        ZonePair(source=UUID(INTERNAL_ZONE_ID), destination=UUID(EXTERNAL_ZONE_ID))
+    )
+
+    now = await order.ordering()
+    after = await order.reorder(
+        PolicyOrder(
+            before_system_defined=(ids[2], ids[0]), after_system_defined=(ids[1],)
+        )
+    )
+
+    assert now == PolicyOrder(before_system_defined=tuple(ids), after_system_defined=())
+    assert after.before_system_defined == (ids[2], ids[0])
+    assert after.after_system_defined == (ids[1],)
+    assert [(await policies.get(policy_id)).index for policy_id in ids] == [
+        10001,
+        40000,
+        10000,
+    ]
+
+
+async def test_an_order_without_every_policy_of_the_pair_is_refused(
+    policies: FirewallPolicies, api: FakeApi
+) -> None:
+    ids = [UUID(api.add_firewall_policy(wire)) for wire in FIREWALL_POLICIES[:2]]
+    policy = await policies.get(ids[0])
+
+    with pytest.raises(ApiError, match="Not all firewall policies specified"):
+        await policies.order(policy.zone_pair()).reorder(
+            PolicyOrder(before_system_defined=(ids[0],), after_system_defined=())
+        )
+
+
+@pytest.mark.parametrize(
+    ("side", "other", "expected"),
+    [
+        ("before", A, ((C, A, B), (D,))),
+        ("after", "SYSTEM_DEFINED", ((A, B), (C, D))),
+        ("before", "SYSTEM_DEFINED", ((A, B, C), (D,))),
+        ("after", D, ((A, B), (D, C))),
+    ],
+)
+def test_a_moved_policy_may_cross_the_system_defined_ones(
+    side: Side,
+    other: Slot,
+    expected: tuple[tuple[UUID, ...], tuple[UUID, ...]],
+) -> None:
+    order = PolicyOrder(before_system_defined=(A, B, C), after_system_defined=(D,))
+
+    moved = order.placed(C, Placement(side=side, other=other))
+
+    assert (moved.before_system_defined, moved.after_system_defined) == expected
+
+
+def test_a_policy_of_another_zone_pair_is_no_place_to_move_to() -> None:
+    order = PolicyOrder(before_system_defined=(A,), after_system_defined=(B,))
+
+    with pytest.raises(InputError, match=f"{C} is not a user-defined policy between"):
+        order.placed(A, Placement(side="after", other=C))

@@ -54,3 +54,29 @@ def test_edit_of_a_derived_policy_is_refused_before_the_editor(
     assert "is derived from other settings, and cannot be changed" in result.stderr
     assert terminal.edits == []
     assert all(request.method == "GET" for request in api.requests)
+
+
+def test_move_after_the_system_defined_policies(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    ids = [api.add_firewall_policy(wire) for wire in FIREWALL_POLICIES[:3]]
+    terminal.confirmations = [True]
+    result = ucli(
+        "firewall-policies", "move", "no telnet out", "--after", "system-defined"
+    )
+    assert result.exit_code == 0, result.output
+    assert f"-no telnet out ({ids[0]})\n" in result.stderr
+    assert f" (SYSTEM_DEFINED)\n+no telnet out ({ids[0]})\n" in result.stderr
+    [request] = [request for request in api.requests if request.method == "PUT"]
+    assert request.url.path.endswith("/firewall/policies/ordering")
+    assert json.loads(request.content) == {
+        "orderedFirewallPolicyIds": {
+            "beforeSystemDefined": ids[1:],
+            "afterSystemDefined": ids[:1],
+        }
+    }
+    assert [line.split()[0] for line in result.stdout.splitlines()[1:]] == [
+        "10000",
+        "10001",
+        "40000",
+    ]

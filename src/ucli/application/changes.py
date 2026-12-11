@@ -8,7 +8,7 @@ sent.
 """
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import Protocol
 from uuid import UUID
 
@@ -42,13 +42,13 @@ class Deletable[D](Protocol):
     async def delete(self, resource_id: UUID, /) -> None: ...
 
 
-class Reorderable(Protocol):
-    """A resource whose items apply in an order, which is read, and
-    replaced, whole."""
+class Reorderable[O](Protocol):
+    """Items that apply in an order, ``O``, which is read, and replaced,
+    whole."""
 
-    async def ordering(self) -> tuple[UUID, ...]: ...
+    async def ordering(self) -> O: ...
 
-    async def reorder(self, ordered: Sequence[UUID], /) -> tuple[UUID, ...]: ...
+    async def reorder(self, ordered: O, /) -> O: ...
 
 
 async def create[D, W](
@@ -92,12 +92,12 @@ async def delete[D](
     return item
 
 
-async def reorder(
-    resource: Reorderable,
+async def reorder[O](
+    resource: Reorderable[O],
     *,
-    changed: Callable[[tuple[UUID, ...]], tuple[UUID, ...]],
-    confirm: Callable[[tuple[UUID, ...], tuple[UUID, ...]], None],
-) -> tuple[UUID, ...] | None:
+    changed: Callable[[O], O],
+    confirm: Callable[[O, O], None],
+) -> O | None:
     """Give ``resource`` the order ``changed`` makes of the one it has, once
     ``confirm`` lets the change, from before to after, through; the order
     the console then has.

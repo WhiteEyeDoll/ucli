@@ -18,7 +18,6 @@ from uuid import UUID
 
 from pydantic import Field, TypeAdapter
 
-from ucli.errors import InputError
 from ucli.filters import (
     EQUALITY,
     LIKE,
@@ -29,7 +28,7 @@ from ucli.filters import (
     Filterable,
     FilterProperty,
 )
-from ucli.models import Metadata, Payload, Record, Settings, WriteModel
+from ucli.models import Metadata, Payload, Settings, WriteModel
 from ucli.resources.devices import DeviceId, MacAddress
 from ucli.resources.editable import (
     Editable,
@@ -46,9 +45,6 @@ from ucli.transport import Page, Transport
 type AclRuleId = UUID
 
 type AclAction = Literal["ALLOW", "BLOCK"]
-
-type Side = Literal["before", "after"]
-"""Which side of another rule a moved rule goes to."""
 
 type Ports = Annotated[tuple[PortNumber, ...], Field(min_length=1)]
 
@@ -211,30 +207,6 @@ class AclRuleOrdering(_Ordering, Payload):
 
 class AclRuleOrderingWrite(_Ordering, WriteModel):
     """A new order of the user-defined rules, each of them once."""
-
-
-class Placement(Record):
-    """Where a rule moves to: just before, or just after, another."""
-
-    side: Side
-    other: AclRuleId
-
-
-def placed(
-    order: Sequence[AclRuleId], moving: AclRuleId, placement: Placement
-) -> tuple[AclRuleId, ...]:
-    """``order`` with ``moving`` where ``placement`` says."""
-    for rule_id in (moving, placement.other):
-        if rule_id not in order:
-            raise InputError(
-                f"The ACL rule {rule_id} has no place in the order: only "
-                f"user-defined rules have."
-            )
-    if moving == placement.other:
-        raise InputError("An ACL rule cannot be moved before or after itself.")
-    rest = [rule_id for rule_id in order if rule_id != moving]
-    at = rest.index(placement.other) + (placement.side == "after")
-    return (*rest[:at], moving, *rest[at:])
 
 
 ACL_RULE_FILTERS = Filterable(

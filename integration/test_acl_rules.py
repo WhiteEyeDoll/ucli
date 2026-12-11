@@ -19,11 +19,10 @@ from ucli.resources.acl_rules import (
     AclRules,
     AclRuleWrite,
     Ipv4AclRuleWrite,
-    Placement,
     PortEndpoint,
-    placed,
 )
 from ucli.resources.networks import Networks
+from ucli.resources.ordering import Placement, placed
 
 WRITE = TypeAdapter(AclRuleWrite)
 
@@ -84,7 +83,9 @@ async def test_a_new_rule_goes_last_and_a_moved_one_where_it_is_put(
     order = await rules.ordering()
     assert order[-3:] == tuple(made)
 
-    moved = placed(order, made[2], Placement(side="before", other=made[0]))
+    moved = placed(
+        order, made[2], Placement(side="before", other=made[0]), noun="ACL rule"
+    )
     assert await rules.reorder(moved) == moved
     listed = await rules.list(where=field("name").like(f"{name('')}*"))
     assert [rule.id for rule in sorted(listed, key=lambda rule: rule.index)] == [

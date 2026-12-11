@@ -122,6 +122,15 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (firewall_policies.FirewallPolicy, "Firewall policy"),
     (firewall_policies.FirewallPolicyWrite, "Create or update firewall policy"),
     (Page[firewall_policies.FirewallPolicy], "Firewall policy page"),
+    (
+        firewall_policies.FirewallPolicyOrdering,
+        "IntegrationFirewallPolicyOrderingDto",
+    ),
+    (
+        firewall_policies.FirewallPolicyOrderingWrite,
+        "IntegrationFirewallPolicyOrderingDto",
+    ),
+    (firewall_policies.PolicyOrder, "Ordered firewall policy IDs"),
     (firewall_policies.PolicySource, "Firewall policy source"),
     (firewall_policies.PolicyDestination, "Firewall policy destination"),
     (firewall_policies.NetworkFilter, "Firewall policy network filter"),

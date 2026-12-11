@@ -23,6 +23,7 @@ Code, CLI output, and documents use these terms with these meanings.
 | Management type | A network's `management`: `GATEWAY`, `SWITCH`, or `UNMANAGED`, deciding its shape. |
 | Filter | An expression in the API's filter syntax, such as `name.like('iot*')`; also its typed tree in `ucli.filters`. |
 | Firewall zone | A group of a site's gateway networks, system-defined, such as Internal and External, or custom, which firewall policies allow or block traffic between; each gateway network is in exactly one. |
+| Zone pair | A firewall zone traffic comes from and one it goes to: a firewall policy's source and destination zones, whose user-defined policies apply in an order of their own, some before the system-defined policies and some after. |
 | Firewall policy | What a site's gateway does with traffic from one firewall zone to another, allow, block, or reject, by protocol, address, port, network, region, domain, application, and schedule; user-defined, system-defined, or derived by the console from other settings, which nobody may change. |
 | ACL rule | A rule a site's switches enforce, letting through or blocking IPv4 traffic by address, network, and port, or a network's traffic by MAC address; the rules apply in an order, which only a move changes. |
 | Traffic matching list | A named list of ports, IPv4 addresses, or IPv6 addresses on a site, which rules such as firewall policies match traffic against. |

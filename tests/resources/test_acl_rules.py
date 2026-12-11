@@ -10,18 +10,13 @@ from pydantic import TypeAdapter, ValidationError
 from tests.support.editing import written_back
 from tests.support.fake_api import ACL_RULES, SITE_ID, FakeApi, Wire
 from ucli.client import Client
-from ucli.errors import ApiError, InputError
+from ucli.errors import ApiError
 from ucli.resources.acl_rules import (
     AclRules,
     AclRuleWrite,
-    Placement,
-    Side,
-    placed,
 )
 
 WRITE = TypeAdapter(AclRuleWrite)
-
-A, B, C, D = (UUID(int=number) for number in range(1, 5))
 
 
 @pytest.fixture
@@ -129,36 +124,3 @@ async def test_an_order_without_every_rule_is_refused(
 
     with pytest.raises(ApiError, match="Not all ACL rules specified"):
         await rules.reorder(ids[:1])
-
-
-@pytest.mark.parametrize(
-    ("moving", "side", "other", "expected"),
-    [
-        (D, "before", A, (D, A, B, C)),
-        (D, "after", A, (A, D, B, C)),
-        (A, "after", D, (B, C, D, A)),
-        (A, "before", D, (B, C, A, D)),
-        (B, "after", A, (A, B, C, D)),
-    ],
-)
-def test_a_moved_rule_goes_beside_the_other(
-    moving: UUID, side: Side, other: UUID, expected: tuple[UUID, ...]
-) -> None:
-    placement = Placement(side=side, other=other)
-
-    assert placed((A, B, C, D), moving, placement) == expected
-
-
-@pytest.mark.parametrize(
-    ("moving", "other", "message"),
-    [
-        (A, A, "cannot be moved before or after itself"),
-        (D, A, f"The ACL rule {D} has no place in the order"),
-        (A, D, f"The ACL rule {D} has no place in the order"),
-    ],
-)
-def test_a_move_the_order_cannot_hold_is_refused(
-    moving: UUID, other: UUID, message: str
-) -> None:
-    with pytest.raises(InputError, match=message):
-        placed((A, B, C), moving, Placement(side="before", other=other))

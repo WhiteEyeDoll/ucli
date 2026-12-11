@@ -236,10 +236,11 @@ class Transport:
         *,
         body: WriteModel,
         parsed: TypeAdapter[T],
+        params: Parameters | None = None,
     ) -> T:
         """Send ``body`` to ``path``, once, and parse what the console
         answers as ``parsed``."""
-        response = await self._request(method, path, body=body)
+        response = await self._request(method, path, params=params, body=body)
         return _parse(parsed, response.content)
 
     async def delete(self, path: str, *, params: Parameters | None = None) -> None:
