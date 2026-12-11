@@ -55,3 +55,15 @@ Still to do: run it on CI (see [the test server](#a-disposable-test-server-unifi
 ## After v0.1.0
 
 The rest of the API, each resource on the same client and CLI patterns: adopting, removing, and restarting devices, their statistics, and devices pending adoption; clients, WiFi broadcasts, hotspot guests and vouchers, firewall zones and policies, switching, and the supporting lists (countries, DPI categories and applications, device tags, RADIUS profiles, VPN servers and tunnels, WANs).
+
+### An Ansible collection
+
+A second front end on the library: Ansible modules that make a console's configuration what a playbook declares. Undecided; first answer:
+
+- Whether ansible-core runs modules on Python 3.14, which ucli requires, or ucli's minimum comes down.
+- Whether the CLI's dependencies become an extra, so the modules do not install Typer and Rich.
+- Where it lives: a collection repository of its own, pinned to one ucli version, keeps this repository's CI, release workflow, and boundaries as they are.
+- How a task names what it manages, where names are not unique: DNS policies share domains, and ACL rules share names.
+- Whether a task gives the whole resource, resetting what it leaves out, or only what to change, merged as `--set` does.
+
+Then a proof of concept against the test server: shared connection options (`url`, `api_key` with `no_log`, `site`, TLS) for `module_defaults`, `network` with check and diff modes from `as_write()`, and `network_info`; with the modules' documentation and argument specs made from the models and their field descriptions, as the `create` templates are, so `ansible-test sanity` finds them matching. Then a module and an info module for each resource, and the ACL rules' order as a module that gives it whole.
