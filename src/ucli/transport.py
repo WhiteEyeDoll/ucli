@@ -253,6 +253,7 @@ class Transport:
         *,
         filter_text: str | None = None,
         limit: int | None = None,
+        total_counts_filter: bool = True,
     ) -> tuple[T, ...]:
         """Every item of the list at ``path``, or its first ``limit``, that
         ``filter_text``, in the API's syntax, matches.
@@ -261,11 +262,17 @@ class Transport:
         meanwhile can shift the rest: one may be missed or read twice.
         Duplicates are dropped by ID, and a list that changed while it was
         read is refused rather than returned incomplete.
+
+        An endpoint whose total counts every item, not only those a filter
+        matches, is ``total_counts_filter=False``: filtered, its list ends at
+        the first page shorter than asked for, and a change while it is read
+        cannot be told.
         """
         items: dict[UUID, T] = {}
         params: dict[str, str | int] = (
             {} if filter_text is None else {"filter": filter_text}
         )
+        counted = total_counts_filter or filter_text is None
         total: int | None = None
         offset = 0
         while limit is None or len(items) < limit:
@@ -273,12 +280,16 @@ class Transport:
             current = await self.get(
                 path, page, params={**params, "offset": offset, "limit": size}
             )
-            if total is not None and current.total_count != total:
-                raise _list_changed()
-            total = current.total_count
             for item in current.data:
                 items.setdefault(item.id, item)
             offset += len(current.data)
+            if not counted:
+                if len(current.data) < size:
+                    break
+                continue
+            if total is not None and current.total_count != total:
+                raise _list_changed()
+            total = current.total_count
             if not current.data or offset >= total:
                 break
         if total is not None and len(items) < (

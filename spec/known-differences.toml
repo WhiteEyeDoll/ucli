@@ -85,3 +85,29 @@ evidence = "The specification itself; the test server's emulated devices have no
 handling = """
 ucli.resources.devices.PortPoe reads it as the integer 1 to 4, as the type
 says; tests/test_specification.py compares the values as integers."""
+
+[unfiltered-total-count]
+kind = "behaviour"
+schema = "Traffic matching lists page"
+field = "totalCount"
+behaviour = """
+A filtered list of traffic matching lists holds only what the filter matches,
+paged as the filter leaves it, but its totalCount counts every list on the
+site."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.resources.traffic_matching_lists declares total_counts_filter=False, so
+ucli.transport reads a filtered list until a page is shorter than asked for;
+tests/support/fake_api.py answers so."""
+
+[ipv4-range-server-error]
+kind = "behaviour"
+schema = "Address range IPv4 matching"
+behaviour = """
+A traffic matching list with an IPv4 range whose stop is not above its start
+is refused with 500 api.unexpected-error, not as invalid; a port range that
+does not rise is refused with 400."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.resources.traffic_matching_lists refuses either range before it is sent
+unless its stop is above its start."""

@@ -11,6 +11,7 @@ from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.networks import Networks
 from ucli.resources.sites import SiteId, Sites
+from ucli.resources.traffic_matching_lists import TrafficMatchingLists
 from ucli.transport import DEFAULT_TIMEOUT, Tls, Transport
 
 
@@ -72,3 +73,8 @@ class Client:
     def devices(self, site_id: SiteId) -> Devices:
         """The devices the site ``site_id`` has adopted; this sends nothing."""
         return Devices(self._transport, site_id)
+
+    def traffic_matching_lists(self, site_id: SiteId) -> TrafficMatchingLists:
+        """The traffic matching lists of the site ``site_id``; this sends
+        nothing."""
+        return TrafficMatchingLists(self._transport, site_id)

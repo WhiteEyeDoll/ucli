@@ -95,7 +95,7 @@ Remove the containers, their network, and the state:
 uv run python -m integration.server down
 ```
 
-Every network a run creates, and every DNS policy's domain, is named `ucli-live-TAG-...`, with a tag new for each run, and is deleted when the run ends. The server bundles Network 10.6.109, older than the API version ucli targets. Networks of every management type can be created, changed, and deleted; the emulated gateway reports `GETTING_READY` for its first minutes, which they do not need. What the suite finds that the specification does not say goes in `spec/known-differences.toml`.
+Every network and traffic matching list a run creates, and every DNS policy's domain, is named `ucli-live-TAG-...`, with a tag new for each run, and is deleted when the run ends. The server bundles Network 10.6.109, older than the API version ucli targets. Networks of every management type can be created, changed, and deleted; the emulated gateway reports `GETTING_READY` for its first minutes, which they do not need. What the suite finds that the specification does not say goes in `spec/known-differences.toml`.
 
 ## Isolation
 

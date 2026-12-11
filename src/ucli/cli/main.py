@@ -7,7 +7,14 @@ from typing import Annotated
 import typer
 
 from ucli.application.config import OutputFormat
-from ucli.cli.commands import devices, dns_policies, networks, profile, sites
+from ucli.cli.commands import (
+    devices,
+    dns_policies,
+    networks,
+    profile,
+    sites,
+    traffic_matching_lists,
+)
 from ucli.cli.completion import complete_profiles, complete_sites
 from ucli.cli.failures import UcliGroup
 from ucli.cli.invocation import Invocation
@@ -38,6 +45,7 @@ app.add_typer(sites.app, name="sites")
 app.add_typer(networks.app, name="networks")
 app.add_typer(dns_policies.app, name="dns-policies")
 app.add_typer(devices.app, name="devices")
+app.add_typer(traffic_matching_lists.app, name="traffic-matching-lists")
 
 
 @app.callback()

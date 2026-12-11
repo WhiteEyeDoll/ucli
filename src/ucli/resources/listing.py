@@ -19,6 +19,9 @@ class Endpoint(Record):
     path: str
     filters: Filterable
     noun: str
+    total_counts_filter: bool = True
+    """Whether a page's total counts only what a filter matches, as the
+    API reference says; not for an endpoint that counts every item."""
 
 
 class Listing[S: Item]:
@@ -44,6 +47,7 @@ class Listing[S: Item]:
             self._page,
             filter_text=None if where is None else render(where),
             limit=limit,
+            total_counts_filter=self._endpoint.total_counts_filter,
         )
 
     async def find(self, name: str) -> S:

@@ -21,10 +21,12 @@ exit code: 0
 │ --help                -h      <bool>  Show this message and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ profile       Save consoles as profiles, and check them.                     │
-│ sites         The console's sites.                                           │
-│ networks      A site's networks.                                             │
-│ dns-policies  A site's DNS policies.                                         │
-│ devices       The devices a site has adopted.                                │
+│ profile                 Save consoles as profiles, and check them.           │
+│ sites                   The console's sites.                                 │
+│ networks                A site's networks.                                   │
+│ dns-policies            A site's DNS policies.                               │
+│ devices                 The devices a site has adopted.                      │
+│ traffic-matching-lists  A site's lists of ports and addresses, which rules   │
+│                         match traffic against.                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

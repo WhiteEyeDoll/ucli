@@ -12,6 +12,7 @@ from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.networks import Networks
 from ucli.resources.sites import SiteId
+from ucli.resources.traffic_matching_lists import TrafficMatchingLists
 
 DEFAULT_SITE = "default"
 """The site every console has, used when nothing names another."""
@@ -43,6 +44,10 @@ class Console:
     async def dns_policies(self) -> DnsPolicies:
         """The site's DNS policies."""
         return self.client.dns_policies(await self.site_id())
+
+    async def traffic_matching_lists(self) -> TrafficMatchingLists:
+        """The site's traffic matching lists."""
+        return self.client.traffic_matching_lists(await self.site_id())
 
 
 @asynccontextmanager

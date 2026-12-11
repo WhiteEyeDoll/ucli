@@ -1,6 +1,6 @@
 """An in-memory fake of the integration API's sites, networks, DNS policies,
-and devices, served through ``httpx.MockTransport``, for tests of the client and
-its resources.
+devices, and traffic matching lists, served through ``httpx.MockTransport``,
+for tests of the client and its resources.
 
 It answers as the test server does: pages of at most ``limit`` items, the
 filter syntax evaluated on each item's wire form, and the API's error bodies.
@@ -213,11 +213,41 @@ DEVICES: list[Wire] = [
 ]
 """A gateway, a switch, and an access point, as a get shows them."""
 
+TRAFFIC_MATCHING_LISTS: list[Wire] = [
+    {
+        "type": "PORTS",
+        "name": "web",
+        "items": [
+            {"type": "PORT_NUMBER", "value": 443},
+            {"type": "PORT_NUMBER_RANGE", "start": 8000, "stop": 8080},
+        ],
+    },
+    {
+        "type": "IPV4_ADDRESSES",
+        "name": "servers",
+        "items": [
+            {"type": "IP_ADDRESS", "value": "192.0.2.5"},
+            {"type": "IP_ADDRESS_RANGE", "start": "192.0.2.10", "stop": "192.0.2.20"},
+            {"type": "SUBNET", "value": "198.51.100.0/24"},
+        ],
+    },
+    {
+        "type": "IPV6_ADDRESSES",
+        "name": "servers6",
+        "items": [
+            {"type": "IP_ADDRESS", "value": "2001:db8::5"},
+            {"type": "SUBNET", "value": "2001:db8:1::/64"},
+        ],
+    },
+]
+"""A traffic matching list of each type, as a create sends it."""
+
 
 class _Items:
     """One resource's items, by site, as the console holds them. A created
     item gets an ID from ``numbered``, and ``made``; an update leaves them;
-    and a list shows what ``shown`` makes of each."""
+    and a list shows what ``shown`` makes of each, with a total of only
+    what a filter matches unless ``total_counts_filter`` is false."""
 
     def __init__(
         self,
@@ -226,6 +256,7 @@ class _Items:
         *,
         made: Wire,
         shown: Callable[[Wire], Wire] = dict,
+        total_counts_filter: bool = True,
     ) -> None:
         self.by_site: dict[str, dict[str, Wire]] = {
             str(entry["id"]): {} for entry in sites
@@ -233,6 +264,7 @@ class _Items:
         self.numbered = numbered
         self.made = made
         self.shown = shown
+        self.total_counts_filter = total_counts_filter
 
     def add(self, wire: Wire, site_id: str) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
@@ -256,7 +288,11 @@ class _Items:
         items = self.by_site.get(site_id)
         if items is None:
             return _missing()
-        return _page(request, [self.shown(wire) for wire in items.values()])
+        return _page(
+            request,
+            [self.shown(wire) for wire in items.values()],
+            total_counts_filter=self.total_counts_filter,
+        )
 
     def created(self, request: httpx.Request, site_id: str) -> httpx.Response:
         if site_id not in self.by_site:
@@ -300,6 +336,10 @@ class FakeApi:
             shown=_overview,
         )
         self._dns_policies = _Items(self.sites, self._numbered, made=user_defined)
+        # spec/known-differences.toml: unfiltered-total-count.
+        self._traffic_matching_lists = _Items(
+            self.sites, self._numbered, made={}, total_counts_filter=False
+        )
         self._devices = _Items(
             self.sites, self._numbered, made={}, shown=_device_overview
         )
@@ -320,6 +360,10 @@ class FakeApi:
     def add_dns_policy(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
         return self._dns_policies.add(wire, str(site_id))
+
+    def add_traffic_matching_list(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Store ``wire`` as the console would after creating it; its ID."""
+        return self._traffic_matching_lists.add(wire, str(site_id))
 
     def add_device(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Adopt the device ``wire`` describes, as a get shows it; its ID."""
@@ -355,6 +399,9 @@ class FakeApi:
             *self._networks.routes(r"sites/([^/]+)/networks", writable=True),
             *self._dns_policies.routes(r"sites/([^/]+)/dns/policies", writable=True),
             *self._devices.routes(r"sites/([^/]+)/devices", writable=False),
+            *self._traffic_matching_lists.routes(
+                r"sites/([^/]+)/traffic-matching-lists", writable=True
+            ),
         ]
 
     def _references(
@@ -389,7 +436,10 @@ def _device_overview(wire: Wire) -> Wire:
 _DETAILS = {"configurationId", "adoptedAt", "provisionedAt", "uplink"}
 
 
-def _page(request: httpx.Request, items: list[Wire]) -> httpx.Response:
+def _page(
+    request: httpx.Request, items: list[Wire], *, total_counts_filter: bool = True
+) -> httpx.Response:
+    every = len(items)
     text = request.url.params.get("filter")
     if text is not None:
         items = [item for item in items if _matches(parse(text), item)]
@@ -401,7 +451,7 @@ def _page(request: httpx.Request, items: list[Wire]) -> httpx.Response:
             "offset": offset,
             "limit": limit,
             "count": len(data),
-            "totalCount": len(items),
+            "totalCount": len(items) if total_counts_filter else every,
             "data": data,
         }
     )

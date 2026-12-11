@@ -24,7 +24,7 @@ from tests.support.imports import ucli_modules
 from ucli.client import ApplicationInfo
 from ucli.filters import Filterable
 from ucli.models import Item, Metadata, Payload, Settings, WriteModel
-from ucli.resources import devices, dns_policies, networks
+from ucli.resources import devices, dns_policies, networks, traffic_matching_lists
 from ucli.resources.editable import EditableDetails
 from ucli.resources.sites import SITE_FILTERS, Site
 from ucli.transport import Page
@@ -48,6 +48,14 @@ UNIONS: list[tuple[TypeAliasType, str]] = [
     (networks.Ipv6Configuration, "Network IPv6 Configuration"),
     (dns_policies.DnsPolicy, "DNS policy"),
     (dns_policies.DnsPolicyWrite, "Create or update DNS policy"),
+    (traffic_matching_lists.TrafficMatchingList, "Traffic matching list"),
+    (
+        traffic_matching_lists.TrafficMatchingListWrite,
+        "Create or update traffic matching list",
+    ),
+    (traffic_matching_lists.PortMatching, "Port matching"),
+    (traffic_matching_lists.Ipv4Matching, "IPv4 matching"),
+    (traffic_matching_lists.Ipv6Matching, "IPv6 matching"),
 ]
 
 # Every other model, against its schema.
@@ -57,6 +65,10 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (Page[Site], "Site overview page"),
     (Page[networks.NetworkSummary], "Network overview page"),
     (Page[dns_policies.DnsPolicy], "IntegrationDnsPolicyPageDto"),
+    (
+        Page[traffic_matching_lists.TrafficMatchingList],
+        "Traffic matching lists page",
+    ),
     (devices.DeviceSummary, "Adopted device overview"),
     (Page[devices.DeviceSummary], "Adopted device overview page"),
     (devices.Device, "Adopted device details"),
@@ -92,6 +104,10 @@ FILTERS: list[tuple[Filterable, str]] = [
     (networks.NETWORK_FILTERS, "getNetworksOverviewPage"),
     (dns_policies.DNS_POLICY_FILTERS, "getDnsPolicyPage"),
     (devices.DEVICE_FILTERS, "getAdoptedDeviceOverviewPage"),
+    (
+        traffic_matching_lists.TRAFFIC_MATCHING_LIST_FILTERS,
+        "getTrafficMatchingLists",
+    ),
 ]
 
 

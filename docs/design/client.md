@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Command line](cli.md)
 
-> **Status: implemented for sites, networks, DNS policies, and reading devices.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
+> **Status: implemented for sites, networks, DNS policies, traffic matching lists, and reading devices.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
 
 ## The API it targets
 
@@ -28,7 +28,7 @@ async with Client("https://192.0.2.1", api_key=SecretStr(key)) as client:
 ```
 
 - **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own `https://` address; the client adds `/proxy/network/integration/v1/`. The API key is a `SecretStr`, so it never shows in a `repr`.
-- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`, `client.devices(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
+- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`, `client.traffic_matching_lists(site_id)`, `client.devices(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
 - **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`. They come from shared bases, so every resource that has one behaves alike: `ucli.resources.listing.Listing` gives every list endpoint `list`, `find`, and `resolve`; `Detailed` adds `get`; and `ucli.resources.editable.Editable` adds `create`, `update`, and `delete`. Each takes the resource's path, filter declaration, and models.
 - **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`, and a DNS policy, which has no name, is found by its domain, which several policies may share. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Sites have no get by ID in the API, so `sites.find` lists them.
 - **`resolve(reference)`** returns the ID a person's reference names: what reads as a UUID is an ID, returned without a request, and anything else a name, which `find` finds. Front ends use it, so a person can name a resource instead of giving its ID, and every front end applies the same rule.
@@ -78,6 +78,9 @@ The specification of the targeted version is kept as `spec/openapi.json`. A test
 - A system-defined network's metadata has `configurable`, a boolean the specification does not list.
 - A switch that routes brings a gateway network the console makes itself, "Inter-VLAN routing", on VLAN 4040, above the specification's 4009; a write with that VLAN ID is refused.
 - A DHCP server without a domain name comes back with an empty one.
+- A filtered list of traffic matching lists has a total that counts every list.
+- A traffic matching list's IPv4 range that does not rise is refused with 500, not as invalid.
+- A port's PoE type is an integer whose values the specification lists as strings.
 
 An entry of the kind `undocumented-field` lets a model declare a field its schema lacks; the comparison test reads them.
 
@@ -86,6 +89,8 @@ An entry of the kind `undocumented-field` lets a model declare a field its schem
 List endpoints take `offset` and `limit`, at most 200, and answer with a page: `offset`, `limit`, `count`, `totalCount`, and `data`. `list()` fetches pages of 200 until it has `totalCount` items, and returns them as a tuple; `list(limit=n)` stops after `n`.
 
 Pages are read one after another, so a resource added or removed while they are read can shift the offsets: an item may be missed or appear twice. `list()` drops duplicates by ID, and if the total changed between pages, or the items read fall short of it, it fails with the code `list_changed` rather than return a list it knows may be incomplete.
+
+An endpoint may count every item in its total, whatever the filter, as traffic matching lists do ([known difference](#models-and-the-specification) `unfiltered-total-count`); its `Endpoint` says so, and a filtered list of it is read until a page is shorter than asked for. Such a list cannot tell that it changed while it was read.
 
 ## Filtering
 

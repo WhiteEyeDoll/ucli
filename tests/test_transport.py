@@ -477,6 +477,39 @@ async def test_a_list_whose_total_does_not_add_up_is_refused(
 
 
 @pytest.mark.parametrize(
+    ("count", "requests"),
+    [
+        (450, [(0, 200), (200, 200), (400, 200)]),
+        (400, [(0, 200), (200, 200), (400, 200)]),
+    ],
+    ids=["short-last-page", "empty-last-page"],
+)
+async def test_a_total_that_ignores_the_filter_is_not_trusted(
+    count: int, requests: list[tuple[int, int]]
+) -> None:
+    # spec/known-differences.toml: unfiltered-total-count.
+    items = [item(n) for n in range(count)]
+    server = Server(lambda request: page(request, items, 1000))
+
+    async with transport(server) as session:
+        read = await session.pages(
+            "items", ITEMS, filter_text="vlanId.ge(0)", total_counts_filter=False
+        )
+
+    assert len(read) == count
+    assert page_requests(server) == requests
+
+
+async def test_an_unfiltered_list_trusts_its_total_all_the_same() -> None:
+    items = [item(n) for n in range(3)]
+    server = Server(lambda request: page(request, items, 5))
+
+    async with transport(server) as session:
+        with pytest.raises(ResponseError):
+            await session.pages("items", ITEMS, total_counts_filter=False)
+
+
+@pytest.mark.parametrize(
     ("tls", "hostname", "mode"),
     [
         ("verify", True, ssl.CERT_REQUIRED),
