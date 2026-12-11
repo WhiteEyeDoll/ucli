@@ -10,6 +10,7 @@ from ucli.errors import FilterError
 from ucli.filters import (
     EMPTINESS,
     MEMBERSHIP,
+    SAME,
     Combination,
     Comparison,
     Expression,
@@ -31,9 +32,7 @@ SAMPLE = Filterable(
         FilterProperty(
             name="name", type="STRING", functions=frozenset({"eq", "in", "like"})
         ),
-        FilterProperty(
-            name="enabled", type="BOOLEAN", functions=frozenset({"eq", "ne"})
-        ),
+        FilterProperty(name="enabled", type="BOOLEAN", functions=SAME),
         FilterProperty(
             name="vlanId", type="INTEGER", functions=frozenset({"eq", "in"})
         ),

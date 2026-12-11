@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Command line](cli.md)
 
-> **Status: implemented for sites, networks, DNS policies, traffic matching lists, and reading devices.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
+> **Status: implemented for sites, networks, DNS policies, traffic matching lists, ACL rules, and reading devices.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
 
 ## The API it targets
 
@@ -28,8 +28,8 @@ async with Client("https://192.0.2.1", api_key=SecretStr(key)) as client:
 ```
 
 - **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own `https://` address; the client adds `/proxy/network/integration/v1/`. The API key is a `SecretStr`, so it never shows in a `repr`.
-- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`, `client.traffic_matching_lists(site_id)`, `client.devices(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
-- **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`. They come from shared bases, so every resource that has one behaves alike: `ucli.resources.listing.Listing` gives every list endpoint `list`, `find`, and `resolve`; `Detailed` adds `get`; and `ucli.resources.editable.Editable` adds `create`, `update`, and `delete`. Each takes the resource's path, filter declaration, and models.
+- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`, `client.traffic_matching_lists(site_id)`, `client.acl_rules(site_id)`, `client.devices(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
+- **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`, and `acl_rules.ordering()` and `acl_rules.reorder(ids)`, which read and replace the order ACL rules apply in; `placed(order, rule_id, placement)` makes the order with one rule moved before or after another. They come from shared bases, so every resource that has one behaves alike: `ucli.resources.listing.Listing` gives every list endpoint `list`, `find`, and `resolve`; `Detailed` adds `get`; and `ucli.resources.editable.Editable` adds `create`, `update`, and `delete`. Each takes the resource's path, filter declaration, and models.
 - **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`, and a DNS policy, which has no name, is found by its domain, which several policies may share. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Sites have no get by ID in the API, so `sites.find` lists them.
 - **`resolve(reference)`** returns the ID a person's reference names: what reads as a UUID is an ID, returned without a request, and anything else a name, which `find` finds. Front ends use it, so a person can name a resource instead of giving its ID, and every front end applies the same rule.
 
@@ -81,6 +81,7 @@ The specification of the targeted version is kept as `spec/openapi.json`. A test
 - A filtered list of traffic matching lists has a total that counts every list.
 - A traffic matching list's IPv4 range that does not rise is refused with 500, not as invalid.
 - A port's PoE type is an integer whose values the specification lists as strings.
+- An IPv4 ACL rule with a port filter is refused unless it has a protocol filter too.
 
 An entry of the kind `undocumented-field` lets a model declare a field its schema lacks; the comparison test reads them.
 

@@ -20,6 +20,7 @@ from ucli.filters import (
     MEMBERSHIP,
     ORDER,
     PRESENCE,
+    SAME,
     Filterable,
     FilterProperty,
 )
@@ -177,17 +178,13 @@ DEVICE_FILTERS = Filterable(
         FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
         FilterProperty(name="model", type="STRING", functions=EQUALITY),
         FilterProperty(name="state", type="STRING", functions=EQUALITY),
-        FilterProperty(
-            name="supported", type="BOOLEAN", functions=frozenset({"eq", "ne"})
-        ),
+        FilterProperty(name="supported", type="BOOLEAN", functions=SAME),
         FilterProperty(
             name="firmwareVersion",
             type="STRING",
             functions=PRESENCE | EQUALITY | ORDER | LIKE,
         ),
-        FilterProperty(
-            name="firmwareUpdatable", type="BOOLEAN", functions=frozenset({"eq", "ne"})
-        ),
+        FilterProperty(name="firmwareUpdatable", type="BOOLEAN", functions=SAME),
         FilterProperty(
             name="features", type="SET(STRING)", functions=MEMBERSHIP | EMPTINESS
         ),

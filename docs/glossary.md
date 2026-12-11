@@ -22,6 +22,7 @@ Code, CLI output, and documents use these terms with these meanings.
 | DNS policy | A record a site's gateway answers DNS queries with, such as an A or an MX record, or a domain it forwards to another DNS server; named by its domain, which several may share. |
 | Management type | A network's `management`: `GATEWAY`, `SWITCH`, or `UNMANAGED`, deciding its shape. |
 | Filter | An expression in the API's filter syntax, such as `name.like('iot*')`; also its typed tree in `ucli.filters`. |
+| ACL rule | A rule a site's switches enforce, letting through or blocking IPv4 traffic by address, network, and port, or a network's traffic by MAC address; the rules apply in an order, which only a move changes. |
 | Traffic matching list | A named list of ports, IPv4 addresses, or IPv6 addresses on a site, which rules such as firewall policies match traffic against. |
 | Unknown field | A field a console returned that ucli does not model, such as one a newer Network application added; an update refuses a resource that has one. |
 | Known difference | A recorded way the API's behaviour differs from its specification, in `spec/known-differences.toml`, with its evidence. |

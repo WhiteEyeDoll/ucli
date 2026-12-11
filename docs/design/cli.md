@@ -26,6 +26,8 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli networks references NETWORK` | Shows what refers to a network, such as WiFi broadcasts |
 | `ucli dns-policies list`, `get`, `create`, `edit`, `delete` | The same, for a site's DNS policies: the records its gateway answers, and the domains it forwards |
 | `ucli traffic-matching-lists list`, `get`, `create`, `edit`, `delete` | The same, for a site's lists of ports and addresses, which rules match traffic against |
+| `ucli acl-rules list`, `get`, `create`, `edit`, `delete` | The same, for what a site's switches let through, or block, by IPv4 address, network, and port, or by MAC address |
+| `ucli acl-rules move RULE --before RULE \| --after RULE [--yes]` | Moves an ACL rule just before or after another, showing the order before and after as a diff to confirm, and lists the rules in their new order |
 | `ucli devices list`, `get` | Lists a site's adopted devices, and shows one in full, with its ports and radios as tables |
 
 Every resource follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`, from one implementation, `ucli.cli.resources`, which a resource gives only what is its own: its columns, the shapes it can take, such as a network's management types, and what it is named by. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
@@ -34,7 +36,7 @@ Each command parses its options, then runs what it asks of the [asynchronous lib
 
 ### Referring to resources
 
-`NETWORK`, `DNS_POLICY`, `TRAFFIC_MATCHING_LIST`, `DEVICE`, and `SITE` take an ID or a name, a DNS policy's being its domain, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+`NETWORK`, `DNS_POLICY`, `TRAFFIC_MATCHING_LIST`, `ACL_RULE`, `DEVICE`, and `SITE` take an ID or a name, a DNS policy's being its domain, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
 
 ### Shell completion
 

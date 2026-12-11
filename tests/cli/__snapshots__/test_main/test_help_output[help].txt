@@ -28,5 +28,7 @@ exit code: 0
 │ devices                 The devices a site has adopted.                      │
 │ traffic-matching-lists  A site's lists of ports and addresses, which rules   │
 │                         match traffic against.                               │
+│ acl-rules               What a site's switches let through, or block, in the │
+│                         order the rules apply in.                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

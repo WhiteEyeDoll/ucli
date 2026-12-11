@@ -8,7 +8,7 @@ from pathlib import Path
 
 import typer
 
-from ucli.application.documents import as_yaml, document_of
+from ucli.application.documents import document_of
 from ucli.cli.invocation import Invocation
 from ucli.errors import InputError, UcliError
 from ucli.models import WriteModel
@@ -55,12 +55,12 @@ def _noted(text: str, problem: str) -> str:
     return "\n".join([*notes, *kept]) + "\n"
 
 
-def difference(before: WriteModel, after: WriteModel) -> str:
-    """What changes from ``before`` to ``after``, as a diff of their YAML."""
+def difference(before: str, after: str) -> str:
+    """What changes from the text ``before`` to ``after``, as a diff."""
     return "".join(
         difflib.unified_diff(
-            as_yaml(before).splitlines(keepends=True),
-            as_yaml(after).splitlines(keepends=True),
+            before.splitlines(keepends=True),
+            after.splitlines(keepends=True),
             fromfile="now",
             tofile="after",
         )

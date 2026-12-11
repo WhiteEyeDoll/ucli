@@ -3,10 +3,10 @@
 
 It is not part of ``uv run pytest``, whose ``testpaths`` leave it out; run it
 with ``uv run pytest integration``. The socket guard stays on: the server
-answers on 127.0.0.1, and the suite refuses any other address. Every network
-and traffic matching list it creates, and every DNS policy's domain, is named
-``ucli-live-TAG-...``, with a tag new for each run, and whatever a run leaves
-is deleted when it ends.
+answers on 127.0.0.1, and the suite refuses any other address. Every network,
+traffic matching list, and ACL rule it creates, and every DNS policy's domain,
+is named ``ucli-live-TAG-...``, with a tag new for each run, and whatever a run
+leaves is deleted when it ends.
 """
 
 import asyncio
@@ -118,5 +118,8 @@ def leave_nothing(server: ServerState, tag: str) -> Iterator[None]:
                 where=field("name").like(f"{PREFIX}-{tag}-*")
             ):
                 await lists.delete(matching.id)
+            rules = session.acl_rules(site_id)
+            for rule in await rules.list(where=field("name").like(f"{PREFIX}-{tag}-*")):
+                await rules.delete(rule.id)
 
     asyncio.run(clean())

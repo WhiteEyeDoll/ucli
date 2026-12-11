@@ -7,6 +7,7 @@ import httpx
 from pydantic import SecretStr, TypeAdapter
 
 from ucli.models import Payload
+from ucli.resources.acl_rules import AclRules
 from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.networks import Networks
@@ -78,3 +79,7 @@ class Client:
         """The traffic matching lists of the site ``site_id``; this sends
         nothing."""
         return TrafficMatchingLists(self._transport, site_id)
+
+    def acl_rules(self, site_id: SiteId) -> AclRules:
+        """The ACL rules of the site ``site_id``; this sends nothing."""
+        return AclRules(self._transport, site_id)

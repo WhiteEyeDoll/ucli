@@ -24,7 +24,13 @@ from tests.support.imports import ucli_modules
 from ucli.client import ApplicationInfo
 from ucli.filters import Filterable
 from ucli.models import Item, Metadata, Payload, Settings, WriteModel
-from ucli.resources import devices, dns_policies, networks, traffic_matching_lists
+from ucli.resources import (
+    acl_rules,
+    devices,
+    dns_policies,
+    networks,
+    traffic_matching_lists,
+)
 from ucli.resources.editable import EditableDetails
 from ucli.resources.sites import SITE_FILTERS, Site
 from ucli.transport import Page
@@ -56,6 +62,9 @@ UNIONS: list[tuple[TypeAliasType, str]] = [
     (traffic_matching_lists.PortMatching, "Port matching"),
     (traffic_matching_lists.Ipv4Matching, "IPv4 matching"),
     (traffic_matching_lists.Ipv6Matching, "IPv6 matching"),
+    (acl_rules.AclRule, "ACL ruleObject"),
+    (acl_rules.AclRuleWrite, "ACL rule update"),
+    (acl_rules.IpEndpoint, "IP ACL rule endpoint"),
 ]
 
 # Every other model, against its schema.
@@ -69,6 +78,11 @@ MODELS: list[tuple[type[BaseModel], str]] = [
         Page[traffic_matching_lists.TrafficMatchingList],
         "Traffic matching lists page",
     ),
+    (Page[acl_rules.AclRule], "IntegrationAclRulePageDto"),
+    (acl_rules.DeviceFilter, "IntegrationAclRuleDevicesFilterDto"),
+    (acl_rules.MacEndpoint, "IntegrationMacAclRuleMacAddressEndpointFilterDto"),
+    (acl_rules.AclRuleOrdering, "ACL rule ordering"),
+    (acl_rules.AclRuleOrderingWrite, "ACL rule ordering"),
     (devices.DeviceSummary, "Adopted device overview"),
     (Page[devices.DeviceSummary], "Adopted device overview page"),
     (devices.Device, "Adopted device details"),
@@ -108,6 +122,7 @@ FILTERS: list[tuple[Filterable, str]] = [
         traffic_matching_lists.TRAFFIC_MATCHING_LIST_FILTERS,
         "getTrafficMatchingLists",
     ),
+    (acl_rules.ACL_RULE_FILTERS, "getAclRulePage"),
 ]
 
 
@@ -202,7 +217,13 @@ def _label(pair: tuple[type[BaseModel], str]) -> str:
 
 @pytest.mark.parametrize(("model", "schema"), PAIRS, ids=map(_label, PAIRS))
 def test_a_model_has_its_schemas_fields(model: type[BaseModel], schema: str) -> None:
-    assert set(_wire_fields(model)) - _undocumented(schema) == set(_properties(schema))
+    # A deprecated property has no effect, such as an ACL rule's index in a
+    # write, so a model leaves it out.
+    documented = {
+        name for name, spec in _properties(schema).items() if not spec.get("deprecated")
+    }
+
+    assert set(_wire_fields(model)) - _undocumented(schema) == documented
 
 
 @pytest.mark.parametrize(("model", "schema"), PAIRS, ids=map(_label, PAIRS))
@@ -241,10 +262,16 @@ def test_radio_bands_are_the_schemas() -> None:
 
 
 def test_metadata_origins_are_the_schemas() -> None:
-    mapping = SCHEMAS["User or system defined or orchestrated entity metadata"]
-    origin = Metadata.model_fields["origin"].annotation
+    # Each resource's metadata allows some of the origins; one model reads
+    # every resource's.
+    origins = {
+        origin
+        for name, schema in SCHEMAS.items()
+        if name.endswith("entity metadata") and "discriminator" in schema
+        for origin in schema["discriminator"]["mapping"]
+    }
 
-    assert _literals(origin) == set(mapping["discriminator"]["mapping"])
+    assert _literals(Metadata.model_fields["origin"].annotation) == origins
 
 
 def test_every_model_is_checked_against_the_specification() -> None:

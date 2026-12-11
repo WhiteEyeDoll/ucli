@@ -49,6 +49,8 @@ type PropertyType = ValueType | SetType
 
 # The functions an endpoint's table most often allows together, for writing
 # its declaration; a row the groups do not fit lists its functions itself.
+SAME: frozenset[FilterFunction] = frozenset({"eq", "ne"})
+"""Equal to a value, or not, as a boolean can be."""
 EQUALITY: frozenset[FilterFunction] = frozenset({"eq", "ne", "in", "notIn"})
 """Equal to, or one of, given values."""
 ORDER: frozenset[FilterFunction] = frozenset({"gt", "ge", "lt", "le"})

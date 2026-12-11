@@ -1,0 +1,7 @@
+exit code: 0
+--- stdout ---
+INDEX  NAME               TYPE  ACTION  ENABLED  SOURCE                DESTINATION                             ID
+0      guests to servers  IPV4  BLOCK   true     1 network             192.0.2.5, 198.51.100.0/24 port 22,443  00000000-0000-4000-8000-000000000101
+1      allow all          IPV4  ALLOW   false    any                   any                                     00000000-0000-4000-8000-000000000102
+2      camera             MAC   BLOCK   true     aa:bb:cc:00:00:00/24  any                                     00000000-0000-4000-8000-000000000103
+--- stderr ---

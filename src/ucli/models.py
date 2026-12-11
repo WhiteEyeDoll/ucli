@@ -121,7 +121,7 @@ type ResourceId = UUID
 class Metadata(Payload):
     """Where an item of a resource came from."""
 
-    origin: Literal["USER_DEFINED", "SYSTEM_DEFINED", "ORCHESTRATED"]
+    origin: Literal["USER_DEFINED", "SYSTEM_DEFINED", "ORCHESTRATED", "DERIVED"]
     # Sent, though the specification has no such field:
     # spec/known-differences.toml, metadata-configurable.
     configurable: bool | None = None

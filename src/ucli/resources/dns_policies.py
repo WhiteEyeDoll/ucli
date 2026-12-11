@@ -18,6 +18,7 @@ from ucli.filters import (
     EQUALITY,
     LIKE,
     ORDER,
+    SAME,
     Expression,
     Filterable,
     FilterProperty,
@@ -249,9 +250,7 @@ DNS_POLICY_FILTERS = Filterable(
     properties=(
         FilterProperty(name="type", type="STRING", functions=EQUALITY),
         FilterProperty(name="id", type="UUID", functions=EQUALITY),
-        FilterProperty(
-            name="enabled", type="BOOLEAN", functions=frozenset({"eq", "ne"})
-        ),
+        FilterProperty(name="enabled", type="BOOLEAN", functions=SAME),
         FilterProperty(name="domain", type="STRING", functions=EQUALITY | LIKE),
         FilterProperty(name="ipv4Address", type="STRING", functions=EQUALITY | LIKE),
         FilterProperty(name="ipv6Address", type="STRING", functions=EQUALITY | LIKE),

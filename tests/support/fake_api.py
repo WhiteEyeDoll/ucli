@@ -1,6 +1,6 @@
 """An in-memory fake of the integration API's sites, networks, DNS policies,
-devices, and traffic matching lists, served through ``httpx.MockTransport``,
-for tests of the client and its resources.
+devices, traffic matching lists, and ACL rules, served through
+``httpx.MockTransport``, for tests of the client and its resources.
 
 It answers as the test server does: pages of at most ``limit`` items, the
 filter syntax evaluated on each item's wire form, and the API's error bodies.
@@ -242,6 +242,44 @@ TRAFFIC_MATCHING_LISTS: list[Wire] = [
 ]
 """A traffic matching list of each type, as a create sends it."""
 
+ACL_RULES: list[Wire] = [
+    {
+        "type": "IPV4",
+        "name": "guests to servers",
+        "description": "No guest reaches a server",
+        "action": "BLOCK",
+        "enabled": True,
+        "protocolFilter": ["TCP"],
+        "sourceFilter": {
+            "type": "NETWORKS",
+            "networkIds": ["00000000-0000-4000-8000-0000000000c1"],
+        },
+        "destinationFilter": {
+            "type": "IP_ADDRESSES_OR_SUBNETS",
+            "ipAddressesOrSubnets": ["192.0.2.5", "198.51.100.0/24"],
+            "portFilter": [22, 443],
+        },
+        "enforcingDeviceFilter": {
+            "type": "DEVICES",
+            "deviceIds": ["00000000-0000-4000-8000-0000000000d1"],
+        },
+    },
+    {"type": "IPV4", "name": "allow all", "action": "ALLOW", "enabled": False},
+    {
+        "type": "MAC",
+        "name": "camera",
+        "action": "BLOCK",
+        "enabled": True,
+        "networkIdFilter": "00000000-0000-4000-8000-0000000000c1",
+        "sourceFilter": {
+            "type": "MAC_ADDRESSES",
+            "macAddresses": ["aa:bb:cc:00:00:00"],
+            "prefixLength": 24,
+        },
+    },
+]
+"""ACL rules of both types, as a create sends them."""
+
 
 class _Items:
     """One resource's items, by site, as the console holds them. A created
@@ -321,6 +359,85 @@ class _Items:
         return httpx.Response(200)
 
 
+class _Ordered(_Items):
+    """Items that apply in an order, as ACL rules do: each has its
+    ``index``, a new one goes last, a write's own index is ignored, and the
+    order is read, and replaced, whole at ``ordering``."""
+
+    def add(self, wire: Wire, site_id: str) -> str:
+        item_id = super().add(wire, site_id)
+        self._renumber(site_id)
+        return item_id
+
+    def routes(self, path: str, *, writable: bool) -> list[tuple[str, str, Handler]]:
+        ordering = path + "/ordering"
+        return [
+            (ordering, "GET", self.ordering),
+            (ordering, "PUT", self.reordered),
+            *super().routes(path, writable=writable),
+        ]
+
+    def updated(
+        self, request: httpx.Request, site_id: str, item_id: str
+    ) -> httpx.Response:
+        response = super().updated(request, site_id, item_id)
+        self._renumber(site_id)
+        return (
+            _json(self.by_site[site_id][item_id]) if response.is_success else response
+        )
+
+    def deleted(self, _: httpx.Request, site_id: str, item_id: str) -> httpx.Response:
+        response = super().deleted(_, site_id, item_id)
+        self._renumber(site_id)
+        return response
+
+    def ordering(self, _: httpx.Request, site_id: str) -> httpx.Response:
+        if site_id not in self.by_site:
+            return _missing()
+        return _json({"orderedAclRuleIds": list(self.by_site[site_id])})
+
+    def reordered(self, request: httpx.Request, site_id: str) -> httpx.Response:
+        items = self.by_site.get(site_id)
+        if items is None:
+            return _missing()
+        ordered = json.loads(request.content)["orderedAclRuleIds"]
+        refusal = _misordered(ordered, items)
+        if refusal is not None:
+            return refusal
+        self.by_site[site_id] = {item_id: items[item_id] for item_id in ordered}
+        self._renumber(site_id)
+        return self.ordering(request, site_id)
+
+    def _renumber(self, site_id: str) -> None:
+        for index, wire in enumerate(self.by_site.get(site_id, {}).values()):
+            wire["index"] = index
+
+
+def _misordered(ordered: list[str], items: Mapping[str, Wire]) -> httpx.Response | None:
+    """The test server's refusal of ``ordered`` as an order of ``items``;
+    None if it takes it."""
+    for position, item_id in enumerate(ordered):
+        if item_id not in items:
+            return _error(
+                400,
+                "api.request.invalid-reference",
+                f"ACL Rule with id={item_id} does not exist",
+            )
+        if item_id in ordered[:position]:
+            return _error(
+                400,
+                "api.acl-rule.ordering.duplicate-acl-rule-id",
+                f"Duplicate ACL rule id={item_id}",
+            )
+    if len(ordered) != len(items):
+        return _error(
+            400,
+            "api.acl-rule.ordering.not-all-acl-rules-specified",
+            "Not all ACL rules specified",
+        )
+    return None
+
+
 class FakeApi:
     """One console with the given sites, each with its networks and DNS
     policies."""
@@ -343,6 +460,7 @@ class FakeApi:
         self._devices = _Items(
             self.sites, self._numbered, made={}, shown=_device_overview
         )
+        self._acl_rules = _Ordered(self.sites, self._numbered, made=user_defined)
         self.networks = self._networks.by_site
         """Each site's networks, by ID, in their wire form."""
         self.dns_policies = self._dns_policies.by_site
@@ -364,6 +482,11 @@ class FakeApi:
     def add_traffic_matching_list(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
         return self._traffic_matching_lists.add(wire, str(site_id))
+
+    def add_acl_rule(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Store ``wire`` as the console would after creating it, last in
+        the order; its ID."""
+        return self._acl_rules.add(wire, str(site_id))
 
     def add_device(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Adopt the device ``wire`` describes, as a get shows it; its ID."""
@@ -402,6 +525,7 @@ class FakeApi:
             *self._traffic_matching_lists.routes(
                 r"sites/([^/]+)/traffic-matching-lists", writable=True
             ),
+            *self._acl_rules.routes(r"sites/([^/]+)/acl-rules", writable=True),
         ]
 
     def _references(

@@ -111,3 +111,17 @@ evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = """
 ucli.resources.traffic_matching_lists refuses either range before it is sent
 unless its stop is above its start."""
+
+[acl-port-filter-needs-protocol]
+kind = "behaviour"
+schema = "IntegrationIpAclRuleCreateUpdateDto"
+field = "protocolFilter"
+behaviour = """
+An IPv4 ACL rule with a portFilter at either end, which the specification
+allows without a protocolFilter, is refused with 400
+api.acl-rule.validation.port-filter-not-allowed-without-protocol-filter
+unless it has one."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli leaves the check to the console, whose refusal names it;
+integration/test_acl_rules.py checks that it still refuses."""

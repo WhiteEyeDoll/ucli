@@ -1,5 +1,5 @@
-"""Creating, changing, and deleting a resource, each confirmed before it is
-sent, the same way for every resource.
+"""Creating, changing, deleting, and reordering a resource, each confirmed
+before it is sent, the same way for every resource.
 
 What only a front end can do, asking a person or running their editor,
 reaches a change as a callback. A callback may block, so it runs in a worker
@@ -8,7 +8,7 @@ sent.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Protocol
 from uuid import UUID
 
@@ -40,6 +40,15 @@ class Deletable[D](Protocol):
     async def get(self, resource_id: UUID, /) -> D: ...
 
     async def delete(self, resource_id: UUID, /) -> None: ...
+
+
+class Reorderable(Protocol):
+    """A resource whose items apply in an order, which is read, and
+    replaced, whole."""
+
+    async def ordering(self) -> tuple[UUID, ...]: ...
+
+    async def reorder(self, ordered: Sequence[UUID], /) -> tuple[UUID, ...]: ...
 
 
 async def create[D, W](
@@ -81,3 +90,24 @@ async def delete[D](
     await asyncio.to_thread(confirm, item)
     await resource.delete(resource_id)
     return item
+
+
+async def reorder(
+    resource: Reorderable,
+    *,
+    changed: Callable[[tuple[UUID, ...]], tuple[UUID, ...]],
+    confirm: Callable[[tuple[UUID, ...], tuple[UUID, ...]], None],
+) -> tuple[UUID, ...] | None:
+    """Give ``resource`` the order ``changed`` makes of the one it has, once
+    ``confirm`` lets the change, from before to after, through; the order
+    the console then has.
+
+    A change that changes nothing sends nothing, asks nothing, and returns
+    None.
+    """
+    now = await resource.ordering()
+    after = await asyncio.to_thread(changed, now)
+    if after == now:
+        return None
+    await asyncio.to_thread(confirm, now, after)
+    return await resource.reorder(after)

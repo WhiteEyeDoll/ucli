@@ -43,6 +43,9 @@ from ucli.models import Item, Payload, WriteModel
 from ucli.resources.editable import Editable, EditableDetails
 from ucli.resources.listing import Detailed
 
+YES_OPTION = typer.Option("--yes", "-y", help="Confirm the change in advance.")
+"""The option of every command that changes something."""
+
 
 class ReadableKind[S: Item, D: Payload](ABC):
     """What ``list`` and ``get`` need to know of a resource whose list holds
@@ -50,6 +53,8 @@ class ReadableKind[S: Item, D: Payload](ABC):
 
     noun: str
     """What one is called, such as ``network``."""
+    article: str = "a"
+    """The noun's indefinite article, such as ``an`` for ``ACL rule``."""
     plural: str
     reference: str
     """What names one, besides its ID, such as ``name``."""
@@ -142,7 +147,7 @@ def add_reading[S: Item, D: Payload](
     ) -> None:
         _list(current(context), kind, filter_text=filter_text, limit=limit)
 
-    @app.command("get", help=f"Show a {kind.noun} in full.")
+    @app.command("get", help=f"Show {kind.article} {kind.noun} in full.")
     def get(context: typer.Context, reference: Annotated[str, kind.argument()]) -> None:
         invocation = current(context)
 
@@ -165,23 +170,24 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
         metavar="FILE",
         help=f"Read the {kind.noun} from FILE, in YAML or JSON; - for standard input.",
     )
-    yes_option = typer.Option("--yes", "-y", help="Confirm the change in advance.")
 
     @app.command(
         "create",
-        help=f"Create a {kind.noun} from a file, or in the editor from a template.",
+        help=f"Create {kind.article} {kind.noun} from a file, or in the editor from a "
+        "template.",
     )
     def create(
         context: typer.Context,
         *,
         file: Annotated[str | None, file_option] = None,
-        yes: Annotated[bool, yes_option] = False,
+        yes: Annotated[bool, YES_OPTION] = False,
     ) -> None:
         _create(current(context), kind, file=file, yes=yes)
 
     @app.command(
         "edit",
-        help=f"Change a {kind.noun} in the editor, from a file, or field by field.",
+        help=f"Change {kind.article} {kind.noun} in the editor, from a file, or field "
+        "by field.",
     )
     def edit(
         context: typer.Context,
@@ -196,7 +202,7 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
                 help="Set one field, such as enabled=false; repeat for more.",
             ),
         ] = None,
-        yes: Annotated[bool, yes_option] = False,
+        yes: Annotated[bool, YES_OPTION] = False,
     ) -> None:
         _edit(
             current(context),
@@ -209,13 +215,14 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
 
     @app.command(
         "delete",
-        help=f"Delete a {kind.noun}, once its {kind.reference} is typed to confirm it.",
+        help=f"Delete {kind.article} {kind.noun}, once its {kind.reference} is "
+        "typed to confirm it.",
     )
     def delete(
         context: typer.Context,
         reference: Annotated[str, kind.argument()],
         *,
-        yes: Annotated[bool, yes_option] = False,
+        yes: Annotated[bool, YES_OPTION] = False,
     ) -> None:
         _delete(current(context), kind, reference, yes=yes)
 
@@ -225,6 +232,14 @@ def show_details[S: Item, D: Payload](
 ) -> None:
     """Print ``item``, one of ``kind`` in full."""
     show(invocation.output, document(item), *kind.views(item))
+
+
+def show_list[S: Item, D: Payload](
+    invocation: Invocation, kind: ReadableKind[S, D], items: Sequence[S]
+) -> None:
+    """Print ``items``, a list of ``kind``."""
+    table = Table(columns=kind.columns, rows=tuple(map(kind.row, items)))
+    show(invocation.output, [document(item) for item in items], table)
 
 
 def _list[S: Item, D: Payload](
@@ -240,9 +255,7 @@ def _list[S: Item, D: Payload](
         async with invocation.console() as console:
             return await (await kind.opened(console)).list(where=where, limit=limit)
 
-    items = asyncio.run(listed())
-    table = Table(columns=kind.columns, rows=tuple(map(kind.row, items)))
-    show(invocation.output, [document(item) for item in items], table)
+    show_list(invocation, kind, asyncio.run(listed()))
 
 
 def _create[S: Item, D: EditableDetails, W: WriteModel](
@@ -291,7 +304,7 @@ def _edit[S: Item, D: EditableDetails, W: WriteModel](  # noqa: PLR0913 - the op
         return edited(invocation, as_yaml(now), kind.read)
 
     def confirmed(now: W, after: W) -> None:
-        confirm(invocation, difference(now, after), yes=yes)
+        confirm(invocation, difference(as_yaml(now), as_yaml(after)), yes=yes)
 
     async def changed() -> D | None:
         async with invocation.console() as console:

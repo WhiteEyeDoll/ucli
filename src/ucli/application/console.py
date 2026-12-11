@@ -8,6 +8,7 @@ import httpx
 
 from ucli.application.profiles import Connection
 from ucli.client import Client
+from ucli.resources.acl_rules import AclRules
 from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.networks import Networks
@@ -48,6 +49,10 @@ class Console:
     async def traffic_matching_lists(self) -> TrafficMatchingLists:
         """The site's traffic matching lists."""
         return self.client.traffic_matching_lists(await self.site_id())
+
+    async def acl_rules(self) -> AclRules:
+        """The site's ACL rules."""
+        return self.client.acl_rules(await self.site_id())
 
 
 @asynccontextmanager

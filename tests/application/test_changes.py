@@ -1,12 +1,12 @@
-"""Creating, changing, and deleting, confirmed: what each sends, what its
-callbacks see, and that a refusal leaves everything unsent."""
+"""Creating, changing, deleting, and reordering, confirmed: what each sends,
+what its callbacks see, and that a refusal leaves everything unsent."""
 
 from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 import pytest
 
-from tests.support.fake_api import SITE_ID, FakeApi, unmanaged
+from tests.support.fake_api import ACL_RULES, SITE_ID, FakeApi, unmanaged
 from ucli.application import changes
 from ucli.client import Client
 from ucli.errors import UcliError
@@ -113,4 +113,52 @@ async def test_a_refusal_sends_nothing(
     with pytest.raises(UcliError, match="Nothing was changed"):
         await operation(networks, iot)
 
+    assert writes(api) == []
+
+
+@pytest.fixture
+def ordered(api: FakeApi) -> tuple[UUID, ...]:
+    """ACL rules' IDs, in the order they apply."""
+    return tuple(UUID(api.add_acl_rule(wire)) for wire in ACL_RULES)
+
+
+async def test_a_reorder_starts_from_the_order_the_console_has(
+    client: Client, api: FakeApi, ordered: tuple[UUID, ...]
+) -> None:
+    shown: list[tuple[tuple[UUID, ...], tuple[UUID, ...]]] = []
+
+    def reversed_(now: tuple[UUID, ...]) -> tuple[UUID, ...]:
+        return now[::-1]
+
+    after = await changes.reorder(
+        client.acl_rules(SITE_ID),
+        changed=reversed_,
+        confirm=lambda *both: shown.append(both),
+    )
+
+    assert shown == [(ordered, ordered[::-1])]
+    assert after == ordered[::-1]
+    assert writes(api) == ["PUT"]
+
+
+async def test_a_reorder_that_changes_nothing_asks_and_sends_nothing(
+    client: Client, api: FakeApi, ordered: tuple[UUID, ...]
+) -> None:
+    rules = client.acl_rules(SITE_ID)
+
+    after = await changes.reorder(rules, changed=lambda now: now, confirm=refuse)
+
+    assert after is None
+    assert writes(api) == []
+
+
+async def test_a_refused_reorder_sends_nothing(
+    client: Client, api: FakeApi, ordered: tuple[UUID, ...]
+) -> None:
+    rules = client.acl_rules(SITE_ID)
+
+    with pytest.raises(UcliError, match="Nothing was changed"):
+        await changes.reorder(rules, changed=lambda now: now[::-1], confirm=refuse)
+
+    assert await rules.ordering() == ordered
     assert writes(api) == []

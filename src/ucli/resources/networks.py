@@ -18,6 +18,7 @@ from ucli.filters import (
     LIKE,
     ORDER,
     PRESENCE,
+    SAME,
     Filterable,
     FilterProperty,
 )
@@ -471,9 +472,7 @@ NETWORK_FILTERS = Filterable(
         FilterProperty(name="management", type="STRING", functions=EQUALITY),
         FilterProperty(name="id", type="UUID", functions=EQUALITY),
         FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
-        FilterProperty(
-            name="enabled", type="BOOLEAN", functions=frozenset({"eq", "ne"})
-        ),
+        FilterProperty(name="enabled", type="BOOLEAN", functions=SAME),
         FilterProperty(name="vlanId", type="INTEGER", functions=EQUALITY | ORDER),
         FilterProperty(name="deviceId", type="UUID", functions=EQUALITY | PRESENCE),
         FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY),
