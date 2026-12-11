@@ -10,9 +10,10 @@ import pytest
 from pydantic import TypeAdapter
 
 from integration.server import ServerState
+from tests.support.editing import updated_and_deleted
 from tests.support.fake_api import ACL_RULES
 from ucli.client import Client
-from ucli.errors import ApiError, NotFoundError
+from ucli.errors import ApiError
 from ucli.filters import field
 from ucli.resources.acl_rules import (
     AclRules,
@@ -71,11 +72,7 @@ async def test_a_rule_of_each_type_is_created_changed_and_deleted(
     assert (await rules.find(wanted.name)).id == created.id
 
     changed = wanted.model_copy(update={"enabled": not wanted.enabled})
-    assert (await rules.update(created.id, changed)).as_write() == changed
-
-    await rules.delete(created.id)
-    with pytest.raises(NotFoundError):
-        await rules.get(created.id)
+    await updated_and_deleted(rules, created.id, changed)
 
 
 async def test_a_new_rule_goes_last_and_a_moved_one_where_it_is_put(

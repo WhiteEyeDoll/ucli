@@ -4,6 +4,9 @@ The commands come from ``ucli.cli.resources``; what is a device's own is
 here: its columns, and its ports and radios, shown as tables of their own.
 """
 
+from collections.abc import Mapping
+from uuid import UUID
+
 import typer
 
 from ucli.application.console import Console
@@ -26,7 +29,7 @@ class _Devices(ReadableKind[DeviceSummary, Device]):
     def name(self, item: DeviceSummary | Device) -> str:
         return item.name
 
-    def row(self, item: DeviceSummary) -> tuple[str, ...]:
+    def row(self, item: DeviceSummary, named: Mapping[UUID, str]) -> tuple[str, ...]:
         return (
             item.name,
             item.model,

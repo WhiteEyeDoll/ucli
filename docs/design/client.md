@@ -2,7 +2,7 @@
 
 [Design overview](README.md) · [Architecture](architecture.md) · [Command line](cli.md)
 
-> **Status: implemented for sites, networks, DNS policies, traffic matching lists, ACL rules, firewall zones, and reading devices.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
+> **Status: implemented for sites, networks, DNS policies, traffic matching lists, ACL rules, firewall zones, firewall policies, and reading devices.** The rest of the API follows the same patterns [after v0.1.0](../../TODO.md#after-v010).
 
 ## The API it targets
 
@@ -28,7 +28,7 @@ async with Client("https://192.0.2.1", api_key=SecretStr(key)) as client:
 ```
 
 - **`Client(url, *, api_key, tls=..., timeout=...)`** opens one HTTP session to one console and closes it on leaving the `async with` block. `url` is the console's own `https://` address; the client adds `/proxy/network/integration/v1/`. The API key is a `SecretStr`, so it never shows in a `repr`.
-- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`, `client.traffic_matching_lists(site_id)`, `client.acl_rules(site_id)`, `client.firewall_zones(site_id)`, `client.devices(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
+- **Resources** are reached from the client: global ones as attributes (`client.sites`), site-scoped ones by site (`client.networks(site_id)`, `client.dns_policies(site_id)`, `client.traffic_matching_lists(site_id)`, `client.acl_rules(site_id)`, `client.firewall_zones(site_id)`, `client.firewall_policies(site_id)`, `client.devices(site_id)`). A resource is a thin object over the transport; creating one sends nothing.
 - **Operations** are coroutines named after the API's, with typed arguments and results: `list`, `get`, `create`, `update`, `delete`, and resource-specific ones such as `networks.references(id)`, and `acl_rules.ordering()` and `acl_rules.reorder(ids)`, which read and replace the order ACL rules apply in; `placed(order, rule_id, placement)` makes the order with one rule moved before or after another. They come from shared bases, so every resource that has one behaves alike: `ucli.resources.listing.Listing` gives every list endpoint `list`, `find`, and `resolve`; `Detailed` adds `get`; and `ucli.resources.editable.Editable` adds `create`, `update`, and `delete`. Each takes the resource's path, filter declaration, and models.
 - **`find(name)`** returns the one resource with that name, looked up with the API's own filter, `name.eq(...)`; a site also matches its internal reference, such as `default`, and a DNS policy, which has no name, is found by its domain, which several policies may share. No match is a `NotFoundError`, and more than one an `AmbiguousNameError` listing their IDs. Sites have no get by ID in the API, so `sites.find` lists them.
 - **`resolve(reference)`** returns the ID a person's reference names: what reads as a UUID is an ID, returned without a request, and anything else a name, which `find` finds. Front ends use it, so a person can name a resource instead of giving its ID, and every front end applies the same rule.
@@ -65,7 +65,7 @@ What a user sets of a resource is its settings, models of neither role. A networ
 
 **Nothing invented.** A write model's optional field defaults to absent, and an absent field is left out of the request, so the console applies its own default. The proof of concept defaulted `mdnsForwardingEnabled` to `true`, which overrode the site's own setting; a field the API requires has no default in the model at all.
 
-**Updates replace the whole resource.** The API's updates are `PUT`s of the complete resource (only firewall policies offer `PATCH`), so a field the request leaves out is reset. Changing one field of a network is therefore get, change, put. If the get returned fields ucli does not model, because the console is newer than ucli, a put would drop them; `update` reads the resource itself first, and refuses one that has `unknown_fields`, naming them, rather than reset settings nobody asked to change. `as_write()` refuses a network holding a value no write can, such as the console's own network on VLAN 4040, since the update would be refused too.
+**Updates replace the whole resource.** The API's updates are `PUT`s of the complete resource (only firewall policies offer `PATCH`), so a field the request leaves out is reset. Changing one field of a network is therefore get, change, put. If the get returned fields ucli does not model, because the console is newer than ucli, a put would drop them; `update` reads the resource itself first, and refuses one that has `unknown_fields`, naming them, rather than reset settings nobody asked to change. `as_write()` refuses a network holding a value no write can, such as the console's own network on VLAN 4040, since the update would be refused too, and so do `as_write()` and `update` for an item the console lets nobody change, such as a system-defined zone that is not configurable or a policy the console derives, which a resource's details say with `require_changeable()`.
 
 ### Models and the specification
 
@@ -86,6 +86,9 @@ The specification of the targeted version is kept as `spec/openapi.json`. A test
 - On a site with the zone-based firewall, a gateway network needs a zone, though the specification makes it optional.
 - An update of a system-defined zone that is not configurable fails, often with 500, so ucli refuses it before sending.
 - For a moment after a gateway network is deleted, listing the firewall zones is refused.
+- A firewall policy the console derives itself may have no name, though the specification requires one.
+- Network 10.6.109 neither gives nor takes a firewall policy's `reportFlowEnabled`, which the specification requires.
+- The specification lists a firewall policy's named protocols in lowercase, such as `tcp_udp`, but its discriminator, and the console, use uppercase, such as `TCP_UDP`.
 
 An entry of the kind `undocumented-field` lets a model declare a field its schema lacks; the comparison test reads them.
 

@@ -32,5 +32,7 @@ exit code: 2
 │                         order the rules apply in.                            │
 │ firewall-zones          The groups of a site's gateway networks that         │
 │                         firewall policies allow or block traffic between.    │
+│ firewall-policies       What a site's gateway allows or blocks between       │
+│                         firewall zones.                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

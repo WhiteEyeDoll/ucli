@@ -5,7 +5,9 @@ The commands every resource has come from ``ucli.cli.resources``; what is a
 firewall zone's own is here: its columns.
 """
 
+from collections.abc import Mapping
 from types import MappingProxyType
+from uuid import UUID
 
 import typer
 from pydantic import TypeAdapter
@@ -41,7 +43,7 @@ class _FirewallZones(EditableKind[FirewallZone, FirewallZone, FirewallZoneWrite]
     def identified(self, item: FirewallZone) -> str:
         return f"'{item.name}' ({counted(len(item.network_ids), 'network')}, {item.id})"
 
-    def row(self, item: FirewallZone) -> tuple[str, ...]:
+    def row(self, item: FirewallZone, named: Mapping[UUID, str]) -> tuple[str, ...]:
         return (
             item.name,
             counted(len(item.network_ids), "network"),

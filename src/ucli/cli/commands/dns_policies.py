@@ -5,7 +5,9 @@ DNS policy's own is here: its columns and its types. A policy is named by its
 domain, which several may share.
 """
 
+from collections.abc import Mapping
 from types import MappingProxyType
+from uuid import UUID
 
 import typer
 from pydantic import TypeAdapter
@@ -85,7 +87,7 @@ class _DnsPolicies(EditableKind[DnsPolicy, DnsPolicy, DnsPolicyWrite]):
     def identified(self, item: DnsPolicy) -> str:
         return f"'{item.domain}' ({item.type}, {answer(item)}, {item.id})"
 
-    def row(self, item: DnsPolicy) -> tuple[str, ...]:
+    def row(self, item: DnsPolicy, named: Mapping[UUID, str]) -> tuple[str, ...]:
         return (item.domain, item.type, answer(item), text(item.enabled), str(item.id))
 
 

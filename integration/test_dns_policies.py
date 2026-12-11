@@ -9,9 +9,10 @@ import pytest
 from pydantic import TypeAdapter
 
 from integration.server import ServerState
+from tests.support.editing import updated_and_deleted
 from tests.support.fake_api import DNS_POLICIES, a_record
 from ucli.client import Client
-from ucli.errors import ApiError, NotFoundError
+from ucli.errors import ApiError
 from ucli.filters import field
 from ucli.resources.dns_policies import DnsPolicies, DnsPolicyWrite
 
@@ -40,11 +41,7 @@ async def test_a_policy_of_each_type_is_created_changed_and_deleted(
     assert listed == created
 
     changed = wanted.model_copy(update={"enabled": not wanted.enabled})
-    assert (await policies.update(created.id, changed)).as_write() == changed
-
-    await policies.delete(created.id)
-    with pytest.raises(NotFoundError):
-        await policies.get(created.id)
+    await updated_and_deleted(policies, created.id, changed)
 
 
 async def test_a_policy_exactly_like_another_is_refused(

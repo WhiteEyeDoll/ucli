@@ -50,6 +50,14 @@ class Inner(Settings):
     """How many."""
 
 
+class Square(Settings):
+    shape: Literal["SQUARE"]
+
+
+class Circle(Settings):
+    shape: Literal["CIRCLE"]
+
+
 class Sample(WriteModel):
     """A sample
     over two lines."""
@@ -66,6 +74,7 @@ class Sample(WriteModel):
     parts: tuple[Inner, ...] | None = None
     flag: bool | None = None
     either: int | str | None = None
+    figure: Annotated[Square | Circle, Field(discriminator="shape")] | None = None
 
 
 def test_a_template_lists_required_fields_and_comments_out_the_rest():
@@ -91,4 +100,5 @@ def test_a_template_lists_required_fields_and_comments_out_the_rest():
         "# parts:  # optional: a list of: Inner\n"
         "# flag:  # optional: true or false\n"
         "# either:  # optional: an integer or text\n"
+        "# figure:  # optional: an object whose shape is one of CIRCLE, SQUARE\n"
     )

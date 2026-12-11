@@ -10,7 +10,8 @@ from pydantic import TypeAdapter
 
 from integration.server import ServerState
 from integration.test_api import written
-from ucli.errors import ApiError, NotFoundError, UnwritableError
+from tests.support.editing import updated_and_deleted
+from ucli.errors import ApiError, UnwritableError
 from ucli.filters import field
 from ucli.resources.firewall_zones import (
     FirewallZone,
@@ -34,11 +35,7 @@ async def test_a_custom_zone_is_created_changed_and_deleted(
     assert (await zones.find(wanted.name)).id == created.id
 
     changed = wanted.model_copy(update={"name": name("zone-changed")})
-    assert (await zones.update(created.id, changed)).as_write() == changed
-
-    await zones.delete(created.id)
-    with pytest.raises(NotFoundError):
-        await zones.get(created.id)
+    await updated_and_deleted(zones, created.id, changed)
 
 
 async def test_a_network_is_in_one_zone_and_goes_back_to_internal(

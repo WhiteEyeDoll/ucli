@@ -1,6 +1,7 @@
 """An in-memory fake of the integration API's sites, networks, DNS policies,
-devices, traffic matching lists, ACL rules, and firewall zones, served through
-``httpx.MockTransport``, for tests of the client and its resources.
+devices, traffic matching lists, ACL rules, firewall zones, and firewall
+policies, served through ``httpx.MockTransport``, for tests of the client and
+its resources.
 
 It answers as the test server does: pages of at most ``limit`` items, the
 filter syntax evaluated on each item's wire form, and the API's error bodies.
@@ -280,13 +281,18 @@ ACL_RULES: list[Wire] = [
 ]
 """ACL rules of both types, as a create sends them."""
 
+INTERNAL_ZONE_ID = "00000000-0000-4000-8000-0000000000e1"
+EXTERNAL_ZONE_ID = "00000000-0000-4000-8000-0000000000e2"
+
 FIREWALL_ZONES: list[Wire] = [
     {
+        "id": INTERNAL_ZONE_ID,
         "name": "Internal",
         "networkIds": ["00000000-0000-4000-8000-0000000000c1"],
         "metadata": {"origin": "SYSTEM_DEFINED", "configurable": True},
     },
     {
+        "id": EXTERNAL_ZONE_ID,
         "name": "External",
         "networkIds": [],
         "metadata": {"origin": "SYSTEM_DEFINED", "configurable": False},
@@ -295,6 +301,192 @@ FIREWALL_ZONES: list[Wire] = [
 ]
 """A configurable and an unconfigurable system-defined zone, as a get shows
 them, and a custom zone, as a create sends it."""
+
+FIREWALL_POLICIES: list[Wire] = [
+    {
+        "name": "no telnet out",
+        "enabled": True,
+        "action": {"type": "BLOCK"},
+        "source": {
+            "zoneId": INTERNAL_ZONE_ID,
+            "trafficFilter": {
+                "type": "NETWORK",
+                "networkFilter": {
+                    "networkIds": ["00000000-0000-4000-8000-0000000000c1"],
+                    "matchOpposite": False,
+                },
+            },
+        },
+        "destination": {
+            "zoneId": EXTERNAL_ZONE_ID,
+            "trafficFilter": {
+                "type": "PORT",
+                "portFilter": {
+                    "type": "PORTS",
+                    "items": [{"type": "PORT_NUMBER", "value": 23}],
+                    "matchOpposite": False,
+                },
+            },
+        },
+        "ipProtocolScope": {
+            "ipVersion": "IPV4",
+            "protocolFilter": {
+                "type": "NAMED_PROTOCOL",
+                "protocol": {"name": "TCP"},
+                "matchOpposite": False,
+            },
+        },
+        "connectionStateFilter": ["ESTABLISHED", "NEW"],
+        "loggingEnabled": False,
+        "schedule": {
+            "mode": "EVERY_WEEK",
+            "repeatOnDays": ["FRIDAY", "MONDAY"],
+            "timeFilter": {"startTime": "08:00", "stopTime": "17:00"},
+        },
+    },
+    {
+        "name": "addresses and ports",
+        "enabled": True,
+        "action": {"type": "REJECT"},
+        "source": {"zoneId": INTERNAL_ZONE_ID},
+        "destination": {
+            "zoneId": EXTERNAL_ZONE_ID,
+            "trafficFilter": {
+                "type": "IP_ADDRESS",
+                "ipAddressFilter": {
+                    "type": "IP_ADDRESSES",
+                    "items": [
+                        {"type": "IP_ADDRESS", "value": "192.0.2.5"},
+                        {
+                            "type": "IP_ADDRESS_RANGE",
+                            "start": "192.0.2.10",
+                            "stop": "192.0.2.20",
+                        },
+                        {"type": "SUBNET", "value": "198.51.100.0/24"},
+                    ],
+                    "matchOpposite": False,
+                },
+                "portFilter": {
+                    "type": "PORTS",
+                    "items": [
+                        {"type": "PORT_NUMBER", "value": 443},
+                        {"type": "PORT_NUMBER_RANGE", "start": 8000, "stop": 8080},
+                    ],
+                    "matchOpposite": False,
+                },
+            },
+        },
+        "ipProtocolScope": {
+            "ipVersion": "IPV4",
+            "protocolFilter": {
+                "type": "NAMED_PROTOCOL",
+                "protocol": {"name": "TCP"},
+                "matchOpposite": False,
+            },
+        },
+        "loggingEnabled": True,
+    },
+    {
+        "name": "regions every day",
+        "description": "Both IP versions, to regions the console reorders.",
+        "enabled": False,
+        "action": {"type": "ALLOW", "allowReturnTraffic": False},
+        "source": {"zoneId": INTERNAL_ZONE_ID},
+        "destination": {
+            "zoneId": EXTERNAL_ZONE_ID,
+            "trafficFilter": {
+                "type": "REGION",
+                "regionFilter": {"regions": ["FI", "SE"]},
+            },
+        },
+        "ipProtocolScope": {
+            "ipVersion": "IPV4_AND_IPV6",
+            "protocolFilter": {
+                "type": "NAMED_PROTOCOL",
+                "protocol": {"name": "UDP"},
+                "matchOpposite": False,
+            },
+        },
+        "loggingEnabled": False,
+        "schedule": {
+            "mode": "EVERY_DAY",
+            "timeFilter": {"startTime": "22:00", "stopTime": "23:30"},
+        },
+    },
+    {
+        "name": "echo once",
+        "enabled": True,
+        "action": {"type": "BLOCK"},
+        "source": {"zoneId": INTERNAL_ZONE_ID},
+        "destination": {"zoneId": EXTERNAL_ZONE_ID},
+        "ipProtocolScope": {
+            "ipVersion": "IPV4",
+            "protocolFilter": {
+                "type": "NAMED_PROTOCOL",
+                "protocol": {"name": "ICMP", "typenameFilter": "ECHO_REQUEST"},
+                "matchOpposite": False,
+            },
+        },
+        "connectionStateFilter": ["NEW"],
+        "ipsecFilter": "MATCH_NOT_ENCRYPTED",
+        "loggingEnabled": False,
+        "schedule": {
+            "mode": "ONE_TIME_ONLY",
+            "date": "2030-01-01",
+            "timeFilter": {"startTime": "08:00", "stopTime": "17:00"},
+        },
+    },
+    {
+        "name": "not gre from a device",
+        "enabled": True,
+        "action": {"type": "BLOCK"},
+        "source": {
+            "zoneId": INTERNAL_ZONE_ID,
+            "trafficFilter": {
+                "type": "MAC_ADDRESS",
+                "macAddressFilter": {"macAddresses": ["aa:bb:cc:00:11:22"]},
+            },
+        },
+        "destination": {
+            "zoneId": EXTERNAL_ZONE_ID,
+            "trafficFilter": {
+                "type": "DOMAIN",
+                "domainFilter": {"type": "DOMAINS", "domains": ["example.com"]},
+            },
+        },
+        "ipProtocolScope": {
+            "ipVersion": "IPV4",
+            "protocolFilter": {
+                "type": "PROTOCOL_NUMBER",
+                "protocolNumber": 47,
+                "matchOpposite": True,
+            },
+        },
+        "loggingEnabled": False,
+        "schedule": {
+            "mode": "CUSTOM",
+            "startDate": "2030-01-01",
+            "stopDate": "2030-02-01",
+            "repeatOnDays": ["SATURDAY", "SUNDAY"],
+        },
+    },
+]
+"""A policy of each action, protocol, kind of traffic filter, and schedule
+the test server takes, as a create sends it, with sets in the order ucli
+writes them."""
+
+DERIVED_FIREWALL_POLICY: Wire = {
+    "enabled": True,
+    "action": {"type": "ALLOW", "allowReturnTraffic": False},
+    "source": {"zoneId": INTERNAL_ZONE_ID},
+    "destination": {"zoneId": EXTERNAL_ZONE_ID},
+    "ipProtocolScope": {"ipVersion": "IPV4_AND_IPV6"},
+    "loggingEnabled": False,
+    "index": 2147483646,
+    "metadata": {"origin": "DERIVED"},
+}
+"""A policy the console derives, which has no name
+(spec/known-differences.toml: unnamed-derived-policy), as a get shows it."""
 
 
 class _Items:
@@ -321,8 +513,9 @@ class _Items:
         self.total_counts_filter = total_counts_filter
 
     def add(self, wire: Wire, site_id: str) -> str:
-        """Store ``wire`` as the console would after creating it; its ID."""
-        item_id = self.numbered()
+        """Store ``wire`` as the console would after creating it; its ID,
+        the one it gives or a new one."""
+        item_id = str(wire["id"]) if "id" in wire else self.numbered()
         self.by_site[site_id][item_id] = {"id": item_id, **self.made, **wire}
         return item_id
 
@@ -481,6 +674,9 @@ class FakeApi:
         self._firewall_zones = _Items(
             self.sites, self._numbered, made=user_defined, total_counts_filter=False
         )
+        self._firewall_policies = _Items(
+            self.sites, self._numbered, made={**user_defined, "index": 10000}
+        )
         self.networks = self._networks.by_site
         """Each site's networks, by ID, in their wire form."""
         self.dns_policies = self._dns_policies.by_site
@@ -511,6 +707,10 @@ class FakeApi:
     def add_firewall_zone(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Store ``wire`` as the console would after creating it; its ID."""
         return self._firewall_zones.add(wire, str(site_id))
+
+    def add_firewall_policy(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Store ``wire`` as the console would after creating it; its ID."""
+        return self._firewall_policies.add(wire, str(site_id))
 
     def add_device(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Adopt the device ``wire`` describes, as a get shows it; its ID."""
@@ -552,6 +752,9 @@ class FakeApi:
             *self._acl_rules.routes(r"sites/([^/]+)/acl-rules", writable=True),
             *self._firewall_zones.routes(
                 r"sites/([^/]+)/firewall/zones", writable=True
+            ),
+            *self._firewall_policies.routes(
+                r"sites/([^/]+)/firewall/policies", writable=True
             ),
         ]
 

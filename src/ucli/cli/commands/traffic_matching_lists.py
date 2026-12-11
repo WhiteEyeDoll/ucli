@@ -4,7 +4,9 @@ The commands every resource has come from ``ucli.cli.resources``; what is a
 traffic matching list's own is here: its columns and its types.
 """
 
+from collections.abc import Mapping
 from types import MappingProxyType
+from uuid import UUID
 
 import typer
 from pydantic import TypeAdapter
@@ -62,7 +64,9 @@ class _TrafficMatchingLists(
     def identified(self, item: TrafficMatchingList) -> str:
         return f"'{item.name}' ({item.id})"
 
-    def row(self, item: TrafficMatchingList) -> tuple[str, ...]:
+    def row(
+        self, item: TrafficMatchingList, named: Mapping[UUID, str]
+    ) -> tuple[str, ...]:
         return (item.name, item.type, items(item), str(item.id))
 
 

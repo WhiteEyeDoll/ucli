@@ -4,7 +4,9 @@
 # Each entry is keyed by a short name, which the code that handles it names in
 # a comment, and says what differs, on what evidence, and how ucli handles it.
 # An entry whose kind is "undocumented-field" lets a model declare a field the
-# specification does not have; tests/test_specification.py reads it.
+# specification does not have, and one whose kind is "missing-field" lets it
+# make optional a field the specification requires; tests/test_specification.py
+# reads them.
 
 [trusted-dhcp-server-placeholders]
 kind = "behaviour"
@@ -169,3 +171,44 @@ evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = """
 ucli reports it as the API's refusal, as any other; the live suite waits
 for the zones to answer before it uses them."""
+
+[unnamed-derived-policy]
+kind = "missing-field"
+schema = "Firewall policy"
+field = "name"
+behaviour = """
+Some firewall policies the console derives itself, such as those that allow
+the Internal zone's traffic to the Gateway zone, have no name, which the
+specification requires."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.resources.firewall_policies.FirewallPolicy reads the name as optional;
+a write requires one, as the specification says, and a derived policy cannot
+be written anyway."""
+
+[report-flow-unknown]
+kind = "missing-field"
+schema = "Firewall policy"
+field = "reportFlowEnabled"
+behaviour = """
+Network 10.6.109 leaves reportFlowEnabled out of every firewall policy, though
+the specification requires it, and refuses it in a write with 400
+api.request.unknown-property; it is newer than that version."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.resources.firewall_policies reads and writes it as optional, and leaves
+it out of a write unless it is set."""
+
+[named-protocol-lowercase-enum]
+kind = "contradiction"
+schema = "Firewall policy IPv4 named protocol"
+field = "name"
+behaviour = """
+The named protocol schemas list a protocol's name as lowercase values, such
+as ax.25 and tcp_udp, while their discriminator maps uppercase ones, such as
+AX_25; the console takes and gives the uppercase ones."""
+evidence = "The specification itself, and the test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.resources.firewall_policies uses the discriminator's values;
+tests/test_specification.py checks a discriminator against its mapping, not
+its enum."""

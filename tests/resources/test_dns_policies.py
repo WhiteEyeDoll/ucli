@@ -8,6 +8,7 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
+from tests.support.editing import written_back
 from tests.support.fake_api import DNS_POLICIES, SITE_ID, FakeApi, Wire, a_record
 from ucli.client import Client
 from ucli.errors import AmbiguousNameError
@@ -32,12 +33,8 @@ async def test_each_type_reads_and_writes_back_unchanged(
 ) -> None:
     policy_id = UUID(api.add_dns_policy(wire))
 
-    [listed] = await policies.list()
-    policy = await policies.get(policy_id)
-    after = await policies.update(policy_id, policy.as_write())
+    await written_back(policies, policy_id)
 
-    assert listed == policy == after
-    assert policy.unknown_fields() == ()
     assert json.loads(api.requests[-1].content) == wire
 
 

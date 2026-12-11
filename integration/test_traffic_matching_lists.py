@@ -10,9 +10,9 @@ import pytest
 from pydantic import TypeAdapter
 
 from integration.server import ServerState
+from tests.support.editing import updated_and_deleted
 from tests.support.fake_api import TRAFFIC_MATCHING_LISTS
 from ucli.client import Client
-from ucli.errors import NotFoundError
 from ucli.filters import field
 from ucli.resources.traffic_matching_lists import (
     TrafficMatchingList,
@@ -52,11 +52,7 @@ async def test_a_list_of_each_type_is_created_changed_and_deleted(
     ] == [created.id]
 
     changed = wanted.model_copy(update={"name": f"{wanted.name}-changed"})
-    assert (await lists.update(created.id, changed)).as_write() == changed
-
-    await lists.delete(created.id)
-    with pytest.raises(NotFoundError):
-        await lists.get(created.id)
+    await updated_and_deleted(lists, created.id, changed)
 
 
 async def test_the_total_counts_every_list_whatever_the_filter(

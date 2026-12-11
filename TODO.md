@@ -32,17 +32,17 @@ Decided, in [`docs/design/`](docs/design/README.md), with the [conventions](docs
 
 ## The client library
 
-Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering with sets, and sites, networks, DNS policies, traffic matching lists, ACL rules and their order, firewall zones, and reading devices, tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
+Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering with sets, and sites, networks, DNS policies, traffic matching lists, ACL rules and their order, firewall zones, firewall policies, and reading devices, tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
 
 TLS handshakes are tested against a local server with a self-signed certificate the `openssl` command makes, and [the live suite](#a-live-suite) checks the models against what the test server returns.
 
 ## The command-line tool
 
-Done, as [designed](docs/design/cli.md): profiles with keyring credentials and accepted certificates, `sites list`, `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, `dns-policies`, `traffic-matching-lists`, `acl-rules`, and `firewall-zones` with the same, but `references`, `acl-rules move`, and `devices` with `list` and `get`, with the editor, files, `--set`, confirmation, and completion of names. Tested through Typer's test runner against the fake console, a scripted terminal, and an in-memory keyring.
+Done, as [designed](docs/design/cli.md): profiles with keyring credentials and accepted certificates, `sites list`, `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, `dns-policies`, `traffic-matching-lists`, `acl-rules`, `firewall-zones`, and `firewall-policies` with the same, but `references`, `acl-rules move`, and `devices` with `list` and `get`, with the editor, files, `--set`, confirmation, and completion of names. Tested through Typer's test runner against the fake console, a scripted terminal, and an in-memory keyring.
 
 ## A live suite
 
-Done, in `integration/`: the library and the CLI against the test server, with an emulated gateway and switch adopted, creating, changing, and deleting networks of each management type and leaving nothing behind; reading and writing back the site's Default network; creating, changing, and deleting a DNS policy, a traffic matching list, and an ACL rule of each type; moving an ACL rule; a custom firewall zone, and a network moved between zones; reading the adopted devices and filtering them by a set; the refusals of a switch network on an unknown device, of a filter the server does not allow, and of a wrong key; and TLS with the server's own certificate, accepted by its fingerprint. It found, all now in `spec/known-differences.toml`:
+Done, in `integration/`: the library and the CLI against the test server, with an emulated gateway and switch adopted, creating, changing, and deleting networks of each management type and leaving nothing behind; reading and writing back the site's Default network; creating, changing, and deleting a DNS policy, a traffic matching list, and an ACL rule of each type; moving an ACL rule; a custom firewall zone, and a network moved between zones; a firewall policy of each action, protocol, kind of traffic filter, and schedule, and the derived policies nobody may change; reading the adopted devices and filtering them by a set; the refusals of a switch network on an unknown device, of a filter the server does not allow, and of a wrong key; and TLS with the server's own certificate, accepted by its fingerprint. It found, all now in `spec/known-differences.toml`:
 
 - A wrong key is refused by UniFi OS with a body of its own.
 - Network 10.6.109 does not pad the trusted DHCP servers.
@@ -50,12 +50,13 @@ Done, in `integration/`: the library and the CLI against the test server, with a
 - A DHCP server without a domain name comes back with an empty one.
 - An IPv4 ACL rule with a port filter needs a protocol filter too.
 - With the zone-based firewall on, which `up` turns on, a gateway network needs a zone; a system-defined zone that is not configurable fails to update, often with 500; and listing zones fails for a moment after a gateway network is deleted.
+- A firewall policy the console derives may have no name, and Network 10.6.109 neither gives nor takes `reportFlowEnabled`.
 
 Still to do: run it on CI (see [the test server](#a-disposable-test-server-unifi-os-server)).
 
 ## After v0.1.0
 
-The rest of the API, each resource on the same client and CLI patterns: adopting, removing, and restarting devices, their statistics, and devices pending adoption; clients, WiFi broadcasts, hotspot guests and vouchers, firewall policies, switching, and the supporting lists (countries, DPI categories and applications, device tags, RADIUS profiles, VPN servers and tunnels, WANs).
+The rest of the API, each resource on the same client and CLI patterns: adopting, removing, and restarting devices, their statistics, and devices pending adoption; clients, WiFi broadcasts, hotspot guests and vouchers, the order firewall policies apply in, and changing a policy's logging with `PATCH`, switching, and the supporting lists (countries, DPI categories and applications, device tags, RADIUS profiles, VPN servers and tunnels, WANs).
 
 ### An Ansible collection
 

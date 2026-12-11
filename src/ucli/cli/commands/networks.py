@@ -6,6 +6,7 @@ it, shown before it is deleted and by ``references``.
 """
 
 import asyncio
+from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Annotated
 from uuid import UUID
@@ -57,7 +58,7 @@ class _Networks(EditableKind[NetworkSummary, Network, NetworkWrite]):
     def identified(self, item: Network) -> str:
         return f"'{item.name}' ({item.id})"
 
-    def row(self, item: NetworkSummary) -> tuple[str, ...]:
+    def row(self, item: NetworkSummary, named: Mapping[UUID, str]) -> tuple[str, ...]:
         return (
             item.name,
             item.management,

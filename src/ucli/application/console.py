@@ -11,6 +11,7 @@ from ucli.client import Client
 from ucli.resources.acl_rules import AclRules
 from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
+from ucli.resources.firewall_policies import FirewallPolicies
 from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
 from ucli.resources.sites import SiteId
@@ -58,6 +59,10 @@ class Console:
     async def firewall_zones(self) -> FirewallZones:
         """The site's firewall zones."""
         return self.client.firewall_zones(await self.site_id())
+
+    async def firewall_policies(self) -> FirewallPolicies:
+        """The site's firewall policies."""
+        return self.client.firewall_policies(await self.site_id())
 
 
 @asynccontextmanager

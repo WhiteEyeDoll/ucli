@@ -195,8 +195,8 @@ max-statements = 50
 check-hidden = true
 skip = "uv.lock,spec/openapi.json"
 # passt: the package that provides podman's pasta networking. notin: the
-# filter function notIn.
-ignore-words-list = "passt,notin"
+# filter function notIn. fo: the Faroe Islands' region code, FO.
+ignore-words-list = "passt,notin,fo"
 
 # Ruff has no duplicate-code check, so pylint runs that one check alone; ruff
 # covers everything else.

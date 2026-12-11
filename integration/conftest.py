@@ -4,9 +4,9 @@
 It is not part of ``uv run pytest``, whose ``testpaths`` leave it out; run it
 with ``uv run pytest integration``. The socket guard stays on: the server
 answers on 127.0.0.1, and the suite refuses any other address. Every network,
-traffic matching list, ACL rule, and firewall zone it creates, and every DNS
-policy's domain, is named ``ucli-live-TAG-...``, with a tag new for each run,
-and whatever a run leaves is deleted when it ends.
+traffic matching list, ACL rule, firewall zone, and firewall policy it
+creates, and every DNS policy's domain, is named ``ucli-live-TAG-...``, with a
+tag new for each run, and whatever a run leaves is deleted when it ends.
 """
 
 import asyncio
@@ -134,27 +134,21 @@ def leave_nothing(server: ServerState, tag: str) -> Iterator[None]:
     async def clean() -> None:
         async with client_of(server) as session:
             site_id = UUID(server.site_id)
-            # Zones first: their networks go back to Internal.
-            zones = session.firewall_zones(site_id)
-            for zone in await zones.list(where=field("name").like(f"{PREFIX}-{tag}-*")):
-                await zones.delete(zone.id)
-            networks = session.networks(site_id)
-            for network in await networks.list(
-                where=field("name").like(f"{PREFIX}-{tag}-*")
-            ):
-                await networks.delete(network.id)
-            policies = session.dns_policies(site_id)
-            for policy in await policies.list(
-                where=field("domain").like(f"{PREFIX}-{tag}-*")
-            ):
-                await policies.delete(policy.id)
-            lists = session.traffic_matching_lists(site_id)
-            for matching in await lists.list(
-                where=field("name").like(f"{PREFIX}-{tag}-*")
-            ):
-                await lists.delete(matching.id)
-            rules = session.acl_rules(site_id)
-            for rule in await rules.list(where=field("name").like(f"{PREFIX}-{tag}-*")):
-                await rules.delete(rule.id)
+            created = field("name").like(f"{PREFIX}-{tag}-*")
+            # Policies before the zones they refer to, and zones before
+            # networks: a zone's networks go back to Internal.
+            for resource, made in [
+                (session.firewall_policies(site_id), created),
+                (session.firewall_zones(site_id), created),
+                (session.networks(site_id), created),
+                (
+                    session.dns_policies(site_id),
+                    field("domain").like(f"{PREFIX}-{tag}-*"),
+                ),
+                (session.traffic_matching_lists(site_id), created),
+                (session.acl_rules(site_id), created),
+            ]:
+                for item in await resource.list(where=made):
+                    await resource.delete(item.id)
 
     asyncio.run(clean())

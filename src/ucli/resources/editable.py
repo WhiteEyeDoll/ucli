@@ -54,6 +54,10 @@ class EditableDetails(Item):
     def as_write(self) -> Any:
         """What an update would send to keep the item as it is."""
 
+    def require_changeable(self) -> None:
+        """Refuse, with ``UnwritableError``, an item the console lets nobody
+        change; most can be."""
+
 
 class Editable[S: Item, D: EditableDetails, W: WriteModel](Detailed[S, D]):
     """A resource whose items are created, replaced, and deleted."""
@@ -70,17 +74,10 @@ class Editable[S: Item, D: EditableDetails, W: WriteModel](Detailed[S, D]):
 
         An item the console holds fields of that ucli does not know is
         refused, because the update would reset them too, and so is one
-        ``_refuse_update`` refuses.
+        nobody may change.
         """
-        self._refuse_update(await self.get(resource_id))
-        return await self._transport.send(
-            "PUT", self._item(resource_id), body=write, parsed=self._details
-        )
-
-    def _refuse_update(self, current: D) -> None:
-        """Refuse to update ``current``, as the console holds it, when the
-        update would lose or break something: here, when it has fields ucli
-        does not know. A resource adds what it knows of its own."""
+        current = await self.get(resource_id)
+        current.require_changeable()
         unknown = current.unknown_fields()
         if unknown:
             raise UnwritableError(
@@ -89,6 +86,9 @@ class Editable[S: Item, D: EditableDetails, W: WriteModel](Detailed[S, D]):
                 f"Network instead, or with a ucli that knows them.",
                 fields=unknown,
             )
+        return await self._transport.send(
+            "PUT", self._item(resource_id), body=write, parsed=self._details
+        )
 
     async def delete(self, resource_id: UUID, /) -> None:
         """Delete the item ``resource_id``."""

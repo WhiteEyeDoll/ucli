@@ -28,6 +28,7 @@ from ucli.resources import (
     acl_rules,
     devices,
     dns_policies,
+    firewall_policies,
     firewall_zones,
     networks,
     traffic_matching_lists,
@@ -43,8 +44,9 @@ KNOWN = tomllib.loads(
     (SPEC_DIRECTORY / "known-differences.toml").read_text(encoding="utf-8")
 )
 
-# Unions by a discriminator, each against the schema that maps its values.
-UNIONS: list[tuple[TypeAliasType, str]] = [
+# Unions by a discriminator, and models with one, each against the schema that
+# maps its values.
+UNIONS: list[tuple[TypeAliasType | type[BaseModel], str]] = [
     (networks.NetworkSummary, "Network overview"),
     (networks.Network, "Network details"),
     (networks.NetworkWrite, "Create or update Network"),
@@ -66,6 +68,36 @@ UNIONS: list[tuple[TypeAliasType, str]] = [
     (acl_rules.AclRule, "ACL ruleObject"),
     (acl_rules.AclRuleWrite, "ACL rule update"),
     (acl_rules.IpEndpoint, "IP ACL rule endpoint"),
+    (firewall_policies.PolicyAction, "Firewall policy action"),
+    (firewall_policies.Ipv4NamedProtocol, "Firewall policy IPv4 named protocol"),
+    (firewall_policies.Ipv6NamedProtocol, "Firewall policy IPv6 named protocol"),
+    (
+        firewall_policies.DualStackProtocol,
+        "Firewall policy IPv4 and IPv6 named protocol",
+    ),
+    (firewall_policies.Ipv4ProtocolFilter, "Firewall policy IPv4 protocol"),
+    (firewall_policies.Ipv6ProtocolFilter, "Firewall policy IPv6 protocol"),
+    (
+        firewall_policies.DualStackProtocolFilter,
+        "Firewall policy IPv4 and IPv6 protocol",
+    ),
+    (firewall_policies.TcpUdp, "Firewall policy IPv4 protocol preset"),
+    (firewall_policies.TcpUdp, "Firewall policy IPv6 protocol preset"),
+    (firewall_policies.TcpUdp, "Firewall policy IPv4 and IPv6 protocol preset"),
+    (firewall_policies.IpProtocolScope, "Firewall policy IP protocol scope"),
+    (firewall_policies.PortFilter, "Firewall policy port filter"),
+    (firewall_policies.AddressFilter, "Firewall policy IP address filter"),
+    (firewall_policies.IpMatching, "IP matching"),
+    (firewall_policies.DomainsFilter, "Firewall policy domain filter"),
+    (
+        firewall_policies.SourceTrafficFilter,
+        "Firewall policy source traffic filter",
+    ),
+    (
+        firewall_policies.DestinationTrafficFilter,
+        "Firewall policy destination traffic filter",
+    ),
+    (firewall_policies.Schedule, "Firewall schedule"),
 ]
 
 # Every other model, against its schema.
@@ -87,6 +119,29 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (firewall_zones.FirewallZone, "Firewall zone"),
     (firewall_zones.FirewallZoneWrite, "Create or update firewall zone"),
     (Page[firewall_zones.FirewallZone], "Firewall zones page"),
+    (firewall_policies.FirewallPolicy, "Firewall policy"),
+    (firewall_policies.FirewallPolicyWrite, "Create or update firewall policy"),
+    (Page[firewall_policies.FirewallPolicy], "Firewall policy page"),
+    (firewall_policies.PolicySource, "Firewall policy source"),
+    (firewall_policies.PolicyDestination, "Firewall policy destination"),
+    (firewall_policies.NetworkFilter, "Firewall policy network filter"),
+    (firewall_policies.RegionFilter, "Firewall policy region filter"),
+    (firewall_policies.ApplicationFilter, "Firewall policy application filter"),
+    (
+        firewall_policies.ApplicationCategoryFilter,
+        "Firewall policy application category filter",
+    ),
+    (
+        firewall_policies.Ipv6IidFilter,
+        "Firewall policy IPv6 interface identifier filter",
+    ),
+    (firewall_policies.MacAddressesFilter, "Firewall policy MAC address filter"),
+    (firewall_policies.VpnServerFilter, "Firewall policy VPN server filter"),
+    (
+        firewall_policies.SiteToSiteVpnTunnelFilter,
+        "Firewall policy site-to-site VPN tunnel filter",
+    ),
+    (firewall_policies.ScheduleTime, "Firewall schedule time"),
     (devices.DeviceSummary, "Adopted device overview"),
     (Page[devices.DeviceSummary], "Adopted device overview page"),
     (devices.Device, "Adopted device details"),
@@ -128,6 +183,7 @@ FILTERS: list[tuple[Filterable, str]] = [
     ),
     (acl_rules.ACL_RULE_FILTERS, "getAclRulePage"),
     (firewall_zones.FIREWALL_ZONE_FILTERS, "getFirewallZones"),
+    (firewall_policies.FIREWALL_POLICY_FILTERS, "getFirewallPolicies"),
 ]
 
 
@@ -161,13 +217,14 @@ def _discriminators(name: str) -> set[str]:
     }
 
 
-def _undocumented(name: str) -> set[str]:
-    """The fields a known difference lets a model have beyond ``name``'s."""
+def _known(kind: str, name: str) -> set[str]:
+    """The fields known differences of ``kind`` name in ``name``'s schema or
+    a schema it extends."""
     extended = {schema for schema, _ in _parts(name)}
     return {
         entry["field"]
         for entry in KNOWN.values()
-        if entry["kind"] == "undocumented-field" and entry["schema"] in extended
+        if entry["kind"] == kind and entry["schema"] in extended
     }
 
 
@@ -176,9 +233,17 @@ def _wire_fields(model: type[BaseModel]) -> dict[str, FieldInfo]:
 
 
 def _literals(annotation: object) -> set[object] | None:
-    """The values a ``Literal``, perhaps optional, allows; None if it is not one."""
+    """The values a ``Literal``, perhaps optional, or a collection of one,
+    allows; None if it is not one."""
     if isinstance(annotation, TypeAliasType):
         return _literals(annotation.__value__)
+    if isinstance(get_origin(annotation), TypeAliasType):
+        # A collection alias such as SetOf[Region]: its argument is the item.
+        return _literals(get_args(annotation)[0])
+    if get_origin(annotation) is Annotated:
+        return _literals(get_args(annotation)[0])
+    if get_origin(annotation) in {frozenset, tuple}:
+        return _literals(get_args(annotation)[0])
     if get_origin(annotation) is Literal:
         return set(get_args(annotation))
     if get_origin(annotation) in {Union, UnionType}:
@@ -189,7 +254,12 @@ def _literals(annotation: object) -> set[object] | None:
     return None
 
 
-def _members(union: TypeAliasType) -> tuple[type[BaseModel], ...]:
+def _members(
+    union: TypeAliasType | type[BaseModel],
+) -> tuple[type[BaseModel], ...]:
+    """The models of ``union``; a model alone, for a union of one."""
+    if not isinstance(union, TypeAliasType):
+        return (union,)
     value = union.__value__
     assert get_origin(value) is Annotated
     return get_args(get_args(value)[0])
@@ -206,11 +276,12 @@ def _union_pairs() -> list[tuple[type[BaseModel], str]]:
         by_value = {}
         for member in _members(union):
             field = _wire_fields(member)[discriminator["propertyName"]]
-            [value] = _literals(field.annotation) or {None}
-            by_value[value] = member
+            # One model may take many values, such as a protocol's name.
+            for value in _literals(field.annotation) or {None}:
+                by_value[value] = member
         assert set(by_value) == set(mapping), name
         pairs += [(by_value[value], schema) for value, schema in mapping.items()]
-    return pairs
+    return list(dict.fromkeys(pairs))
 
 
 PAIRS = MODELS + _union_pairs()
@@ -228,19 +299,21 @@ def test_a_model_has_its_schemas_fields(model: type[BaseModel], schema: str) -> 
         name for name, spec in _properties(schema).items() if not spec.get("deprecated")
     }
 
-    assert set(_wire_fields(model)) - _undocumented(schema) == documented
+    assert set(_wire_fields(model)) - _known("undocumented-field", schema) == documented
 
 
 @pytest.mark.parametrize(("model", "schema"), PAIRS, ids=map(_label, PAIRS))
 def test_a_model_requires_what_its_schema_requires(
     model: type[BaseModel], schema: str
 ) -> None:
-    # A write model's discriminator defaults to the one value it can have.
+    # A write model's discriminator defaults to the one value it can have,
+    # and a field the API leaves out is optional.
     discriminators = _discriminators(schema)
     required = {
         name for name, field in _wire_fields(model).items() if field.is_required()
     }
-    assert required - discriminators == _required(schema) - discriminators
+    expected = _required(schema) - _known("missing-field", schema)
+    assert required - discriminators == expected - discriminators
 
 
 @pytest.mark.parametrize(("model", "schema"), PAIRS, ids=map(_label, PAIRS))
@@ -248,8 +321,12 @@ def test_a_closed_set_of_values_is_the_schemas(
     model: type[BaseModel], schema: str
 ) -> None:
     fields = _wire_fields(model)
-    for name, spec in _properties(schema).items():
-        if "enum" not in spec or spec["type"] == "number":
+    # A discriminator's values are its mapping's, which the union pairs
+    # check: spec/known-differences.toml, named-protocol-lowercase-enum.
+    discriminators = _discriminators(schema)
+    for name, given in _properties(schema).items():
+        spec = given.get("items", given) if given.get("type") == "array" else given
+        if "enum" not in spec or spec["type"] == "number" or name in discriminators:
             continue
         values = set(spec["enum"])
         if spec["type"] == "integer":

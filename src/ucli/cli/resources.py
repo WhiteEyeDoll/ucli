@@ -39,7 +39,7 @@ from ucli.cli.output import Table, View, flatten, show
 from ucli.cli.templates import template
 from ucli.errors import InputError, UcliError
 from ucli.filters import parse
-from ucli.models import Item, Payload, WriteModel
+from ucli.models import Item, Payload, Record, WriteModel
 from ucli.resources.editable import Editable, EditableDetails
 from ucli.resources.listing import Detailed
 
@@ -72,8 +72,14 @@ class ReadableKind[S: Item, D: Payload](ABC):
         """What names ``item``, as ``reference`` says."""
 
     @abstractmethod
-    def row(self, item: S) -> tuple[str, ...]:
-        """``item``'s cells under ``columns``."""
+    def row(self, item: S, named: Mapping[UUID, str]) -> tuple[str, ...]:
+        """``item``'s cells under ``columns``, with ``named`` what ``lookup``
+        found."""
+
+    async def lookup(self, console: Console) -> Mapping[UUID, str]:
+        """The names of what a list's rows refer to by ID, such as a
+        policy's zones, by their IDs; empty for none."""
+        return {}
 
     def views(self, item: D) -> tuple[View, ...]:
         """``item`` in full, as a table shows it."""
@@ -234,12 +240,30 @@ def show_details[S: Item, D: Payload](
     show(invocation.output, document(item), *kind.views(item))
 
 
-def show_list[S: Item, D: Payload](
-    invocation: Invocation, kind: ReadableKind[S, D], items: Sequence[S]
-) -> None:
-    """Print ``items``, a list of ``kind``."""
-    table = Table(columns=kind.columns, rows=tuple(map(kind.row, items)))
-    show(invocation.output, [document(item) for item in items], table)
+class Listed[S: Item](Record):
+    """A list of a resource's items, and the table that shows them."""
+
+    items: tuple[S, ...]
+    table: Table
+
+
+async def listed[S: Item, D: Payload](
+    invocation: Invocation,
+    kind: ReadableKind[S, D],
+    items: Sequence[S],
+    *,
+    console: Console,
+) -> Listed[S]:
+    """``items``, a list of ``kind`` from ``console``, ready to show: a table
+    looks up the names its rows show there, and other output nothing."""
+    named = await kind.lookup(console) if invocation.output == "table" else {}
+    rows = tuple(kind.row(item, named) for item in items)
+    return Listed(items=tuple(items), table=Table(columns=kind.columns, rows=rows))
+
+
+def show_list[S: Item](invocation: Invocation, shown: Listed[S]) -> None:
+    """Print ``shown``."""
+    show(invocation.output, [document(item) for item in shown.items], shown.table)
 
 
 def _list[S: Item, D: Payload](
@@ -251,11 +275,12 @@ def _list[S: Item, D: Payload](
 ) -> None:
     where = None if filter_text is None else parse(filter_text)
 
-    async def listed() -> tuple[S, ...]:
+    async def got() -> Listed[S]:
         async with invocation.console() as console:
-            return await (await kind.opened(console)).list(where=where, limit=limit)
+            items = await (await kind.opened(console)).list(where=where, limit=limit)
+            return await listed(invocation, kind, items, console=console)
 
-    show_list(invocation, kind, asyncio.run(listed()))
+    show_list(invocation, asyncio.run(got()))
 
 
 def _create[S: Item, D: EditableDetails, W: WriteModel](

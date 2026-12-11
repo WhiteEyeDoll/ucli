@@ -59,21 +59,20 @@ class FirewallZone(_Zone, _Read):
     def as_write(self) -> FirewallZoneWrite:
         """What an update would send to keep the zone as it is; refused for
         a zone nobody may change."""
-        _require_configurable(self)
+        self.require_changeable()
         return unchanged(self, FirewallZoneWrite)
 
-
-def _require_configurable(zone: FirewallZone) -> None:
-    # The console fails with 500 on any update of a zone it does not let a
-    # user configure: spec/known-differences.toml,
-    # unconfigurable-zone-server-error.
-    if zone.metadata.configurable is False:
-        raise UnwritableError(
-            f"The firewall zone '{zone.name}' is system-defined, and cannot be "
-            f"changed.",
-            fields=(),
-            code="not_configurable",
-        )
+    def require_changeable(self) -> None:
+        # The console fails with 500 on any update of a zone it does not let
+        # a user configure: spec/known-differences.toml,
+        # unconfigurable-zone-server-error.
+        if self.metadata.configurable is False:
+            raise UnwritableError(
+                f"The firewall zone '{self.name}' is system-defined, and cannot "
+                f"be changed.",
+                fields=(),
+                code="not_configurable",
+            )
 
 
 FIREWALL_ZONE_FILTERS = Filterable(
@@ -107,7 +106,3 @@ class FirewallZones(Editable[FirewallZone, FirewallZone, FirewallZoneWrite]):
             page=_PAGE,
             details=_ZONE,
         )
-
-    def _refuse_update(self, current: FirewallZone) -> None:
-        _require_configurable(current)
-        super()._refuse_update(current)

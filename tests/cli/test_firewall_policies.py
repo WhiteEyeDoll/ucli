@@ -1,0 +1,56 @@
+"""``ucli firewall-policies``: what is a firewall policy's own at the command
+line; the commands every editable resource shares are tested with networks."""
+
+import json
+
+import pytest
+
+from tests.cli.conftest import Ucli
+from tests.support.fake_api import (
+    DERIVED_FIREWALL_POLICY,
+    FIREWALL_POLICIES,
+    FIREWALL_ZONES,
+    FakeApi,
+)
+from tests.support.snapshots import render_result
+from tests.support.terminal import ScriptedTerminal
+
+pytestmark = pytest.mark.usefixtures("home")
+
+
+def test_list_names_each_policys_zones(ucli: Ucli, api: FakeApi, snapshot):
+    for wire in FIREWALL_ZONES:
+        api.add_firewall_zone(wire)
+    api.add_firewall_policy(FIREWALL_POLICIES[0])
+    api.add_firewall_policy(DERIVED_FIREWALL_POLICY)
+    assert render_result(ucli("firewall-policies", "list")) == snapshot
+
+
+def test_list_as_json_looks_up_no_zones(ucli: Ucli, api: FakeApi):
+    api.add_firewall_policy(FIREWALL_POLICIES[0])
+    result = ucli("-o", "json", "firewall-policies", "list")
+    assert result.exit_code == 0, result.output
+    assert not any(request.url.path.endswith("/zones") for request in api.requests)
+
+
+def test_create_starts_from_the_only_template_without_asking(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    wire = FIREWALL_POLICIES[0]
+    terminal.edits = [lambda _: json.dumps(wire)]
+    terminal.confirmations = [True]
+    result = ucli("firewall-policies", "create")
+    assert result.exit_code == 0, result.output
+    assert terminal.asked == ["Apply"]
+    assert json.loads(api.requests[-1].content) == wire
+
+
+def test_edit_of_a_derived_policy_is_refused_before_the_editor(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    policy_id = api.add_firewall_policy(DERIVED_FIREWALL_POLICY)
+    result = ucli("firewall-policies", "edit", policy_id)
+    assert result.exit_code != 0
+    assert "is derived from other settings, and cannot be changed" in result.stderr
+    assert terminal.edits == []
+    assert all(request.method == "GET" for request in api.requests)

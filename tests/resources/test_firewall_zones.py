@@ -6,6 +6,7 @@ from uuid import UUID
 
 import pytest
 
+from tests.support.editing import written_back
 from tests.support.fake_api import FIREWALL_ZONES, SITE_ID, FakeApi, Wire
 from ucli.client import Client
 from ucli.errors import UnwritableError
@@ -25,13 +26,9 @@ async def test_a_zone_reads_and_writes_back_unchanged(
 ) -> None:
     zone_id = UUID(api.add_firewall_zone(wire))
 
-    [listed] = await zones.list()
-    zone = await zones.get(zone_id)
-    after = await zones.update(zone_id, zone.as_write())
+    await written_back(zones, zone_id)
 
-    assert listed == zone == after
-    assert zone.unknown_fields() == ()
-    sent = {key: value for key, value in wire.items() if key != "metadata"}
+    sent = {key: value for key, value in wire.items() if key not in {"id", "metadata"}}
     assert json.loads(api.requests[-1].content) == sent
 
 

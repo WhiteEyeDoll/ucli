@@ -83,6 +83,8 @@ def _kind(schema: Schema, definitions: Schema) -> str:
     match schema:
         case {"enum": list(values)}:
             return "one of " + ", ".join(str(value) for value in values)
+        case {"discriminator": {"propertyName": str(key), "mapping": dict(shapes)}}:
+            return f"an object whose {key} is one of {', '.join(shapes)}"
         case {"oneOf": list(options)} | {"anyOf": list(options)}:
             return " or ".join(
                 _kind(option, definitions)

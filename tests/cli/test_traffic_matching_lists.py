@@ -36,7 +36,8 @@ def test_create_in_the_editor_from_the_template_of_a_type(
     terminal.answers = ["ports"]
     terminal.edits = [
         lambda text: text.replace("name:  # text", "name: dns").replace(
-            "items:  # a list of: PortMatch or PortRangeMatch",
+            "items:  # a list of: an object whose type is one of PORT_NUMBER, "
+            "PORT_NUMBER_RANGE",
             "items: [{type: PORT_NUMBER, value: 53}]",
         )
     ]

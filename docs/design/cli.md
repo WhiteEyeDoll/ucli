@@ -28,16 +28,17 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli traffic-matching-lists list`, `get`, `create`, `edit`, `delete` | The same, for a site's lists of ports and addresses, which rules match traffic against |
 | `ucli acl-rules list`, `get`, `create`, `edit`, `delete` | The same, for what a site's switches let through, or block, by IPv4 address, network, and port, or by MAC address |
 | `ucli firewall-zones list`, `get`, `create`, `edit`, `delete` | The same, for the groups of a site's gateway networks that firewall policies allow or block traffic between; a system-defined zone that is not configurable is refused before anything is sent |
+| `ucli firewall-policies list`, `get`, `create`, `edit`, `delete` | The same, for what a site's gateway allows or blocks between firewall zones, listed with their zones' names; an edit of a policy the console derives is refused before anything is sent |
 | `ucli acl-rules move RULE --before RULE \| --after RULE [--yes]` | Moves an ACL rule just before or after another, showing the order before and after as a diff to confirm, and lists the rules in their new order |
 | `ucli devices list`, `get` | Lists a site's adopted devices, and shows one in full, with its ports and radios as tables |
 
-Every resource follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`, from one implementation, `ucli.cli.resources`, which a resource gives only what is its own: its columns, the shapes it can take, such as a network's management types, and what it is named by. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
+Every resource follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`, from one implementation, `ucli.cli.resources`, which a resource gives only what is its own: its columns, the names of what its rows refer to by ID, such as a firewall policy's zones, which a table looks up once, the shapes it can take, such as a network's management types, and what it is named by. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
 
 Each command parses its options, then runs what it asks of the [asynchronous library](client.md#using-it) in one event loop, and renders the result after the loop ends. Prompts and the editor that a change needs between two requests, such as its confirmation, run in a worker thread, so the event loop is never blocked.
 
 ### Referring to resources
 
-`NETWORK`, `DNS_POLICY`, `TRAFFIC_MATCHING_LIST`, `ACL_RULE`, `FIREWALL_ZONE`, `DEVICE`, and `SITE` take an ID or a name, a DNS policy's being its domain, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+`NETWORK`, `DNS_POLICY`, `TRAFFIC_MATCHING_LIST`, `ACL_RULE`, `FIREWALL_ZONE`, `FIREWALL_POLICY`, `DEVICE`, and `SITE` take an ID or a name, a DNS policy's being its domain, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
 
 ### Shell completion
 

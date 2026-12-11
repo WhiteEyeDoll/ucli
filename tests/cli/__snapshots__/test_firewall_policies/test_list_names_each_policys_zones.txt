@@ -1,0 +1,6 @@
+exit code: 0
+--- stdout ---
+INDEX       NAME           SOURCE    DESTINATION  ACTION  ENABLED  ORIGIN        ID
+10000       no telnet out  Internal  External     BLOCK   true     USER_DEFINED  00000000-0000-4000-8000-000000000102
+2147483646                 Internal  External     ALLOW   true     DERIVED       00000000-0000-4000-8000-000000000103
+--- stderr ---

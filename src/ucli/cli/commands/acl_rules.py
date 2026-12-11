@@ -23,8 +23,10 @@ from ucli.cli.output import counted, text
 from ucli.cli.resources import (
     YES_OPTION,
     EditableKind,
+    Listed,
     add_editing,
     add_reading,
+    listed,
     show_list,
 )
 from ucli.errors import InputError
@@ -97,7 +99,7 @@ class _AclRules(EditableKind[AclRule, AclRule, AclRuleWrite]):
     def identified(self, item: AclRule) -> str:
         return f"'{item.name}' ({item.action}, index {item.index}, {item.id})"
 
-    def row(self, item: AclRule) -> tuple[str, ...]:
+    def row(self, item: AclRule, named: Mapping[UUID, str]) -> tuple[str, ...]:
         return (
             str(item.index),
             item.name,
@@ -163,7 +165,7 @@ def _move(
 ) -> None:
     require_confirmation(invocation, yes=yes)
 
-    async def moved() -> tuple[AclRule, ...] | None:
+    async def moved() -> Listed[AclRule] | None:
         async with invocation.console() as console:
             rules = await console.acl_rules()
             moving = await rules.resolve(reference)
@@ -179,13 +181,16 @@ def _move(
                 changed=lambda order: placed(order, moving, placement),
                 confirm=confirmed,
             )
-            return None if changed is None else await rules.list()
+            if changed is None:
+                return None
+            now = await rules.list()
+            return await listed(invocation, ACL_RULES, now, console=console)
 
-    rules = asyncio.run(moved())
-    if rules is None:
+    shown = asyncio.run(moved())
+    if shown is None:
         typer.echo("The ACL rule already is there; nothing was sent.", err=True)
         return
-    show_list(invocation, ACL_RULES, rules)
+    show_list(invocation, shown)
 
 
 def _order(order: Sequence[UUID], named: Mapping[UUID, str]) -> str:

@@ -3,7 +3,7 @@
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from ucli.models import Payload, Record, Settings, VlanId, WriteModel
+from ucli.models import Payload, Record, SetOf, Settings, VlanId, WriteModel
 
 
 class Part(Settings):
@@ -19,6 +19,7 @@ class Resource(Payload):
     display_name: str
     parts: tuple[Part, ...]
     main: Part | None = None
+    kinds: SetOf[Part] = frozenset()
 
 
 RESOURCE = TypeAdapter(Resource)
@@ -29,7 +30,8 @@ def test_unknown_fields_are_kept_aside_at_every_depth() -> None:
     resource = RESOURCE.validate_json(
         b'{"displayName": "x", "newSetting": 1,'
         b' "parts": [{"vlanId": 2}, {"vlanId": 3, "newPart": true}],'
-        b' "main": {"vlanId": 4, "newMain": null}}',
+        b' "main": {"vlanId": 4, "newMain": null},'
+        b' "kinds": [{"vlanId": 6}, {"vlanId": 5, "newKind": 0}]}',
         extra="allow",
     )
 
@@ -37,7 +39,23 @@ def test_unknown_fields_are_kept_aside_at_every_depth() -> None:
         "newSetting",
         "parts[1].newPart",
         "main.newMain",
+        "kinds[0].newKind",
     )
+
+
+def test_a_set_compares_in_any_order_and_is_written_in_order() -> None:
+    one = RESOURCE.validate_json(
+        b'{"displayName": "x", "parts": [], "kinds": [{"vlanId": 3}, {"vlanId": 2}]}'
+    )
+    other = RESOURCE.validate_json(
+        b'{"displayName": "x", "parts": [], "kinds": [{"vlanId": 2}, {"vlanId": 3}]}'
+    )
+
+    assert one == other
+    assert one.model_dump(mode="json", by_alias=True)["kinds"] == [
+        {"vlanId": 2, "comment": None},
+        {"vlanId": 3, "comment": None},
+    ]
 
 
 def test_a_payload_built_in_python_refuses_an_unknown_field() -> None:

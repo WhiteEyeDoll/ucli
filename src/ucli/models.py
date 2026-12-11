@@ -17,6 +17,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PlainSerializer,
     SerializerFunctionWrapHandler,
     ValidationError,
     WrapSerializer,
@@ -101,10 +102,21 @@ def _unknown(value: object, path: str) -> Iterator[str]:
         for name, field in type(value).model_fields.items():
             wire = field.alias or name
             yield from _unknown(getattr(value, name), f"{path}{wire}.")
-    elif isinstance(value, tuple):
-        for index, item in enumerate(value):
+    elif isinstance(value, tuple | frozenset):
+        ordered = value if isinstance(value, tuple) else _in_order(value)
+        for index, item in enumerate(ordered):
             yield from _unknown(item, f"{path.removesuffix('.')}[{index}].")
 
+
+def _in_order[T](values: frozenset[T]) -> list[T]:
+    """``values`` in an order that stays the same: by their text, which
+    models, unlike strings, have an order of."""
+    return sorted(values, key=str)
+
+
+type SetOf[T] = Annotated[frozenset[T], PlainSerializer(_in_order)]
+"""Values the API holds as a set: it may give them back in another order, so
+they compare as a set, and are written in order, so output stays the same."""
 
 type VlanId = Annotated[int, Field(ge=1, le=4009)]
 """A VLAN ID a network can be given: the API refuses one above 4009."""

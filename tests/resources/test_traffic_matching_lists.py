@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from tests.support.editing import written_back
 from tests.support.fake_api import SITE_ID, TRAFFIC_MATCHING_LISTS, FakeApi, Wire
 from ucli.client import Client
 from ucli.resources.traffic_matching_lists import (
@@ -31,12 +32,8 @@ async def test_each_type_reads_and_writes_back_unchanged(
 ) -> None:
     list_id = UUID(api.add_traffic_matching_list(wire))
 
-    [listed] = await lists.list()
-    matching = await lists.get(list_id)
-    after = await lists.update(list_id, matching.as_write())
+    await written_back(lists, list_id)
 
-    assert listed == matching == after
-    assert matching.unknown_fields() == ()
     assert json.loads(api.requests[-1].content) == wire
 
 

@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from tests.support.editing import written_back
 from tests.support.fake_api import ACL_RULES, SITE_ID, FakeApi, Wire
 from ucli.client import Client
 from ucli.errors import ApiError, InputError
@@ -34,12 +35,8 @@ async def test_each_type_reads_and_writes_back_unchanged(
 ) -> None:
     rule_id = UUID(api.add_acl_rule(wire))
 
-    [listed] = await rules.list()
-    rule = await rules.get(rule_id)
-    after = await rules.update(rule_id, rule.as_write())
+    await written_back(rules, rule_id)
 
-    assert listed == rule == after
-    assert rule.unknown_fields() == ()
     # The write leaves out the rule's index, which only a reorder changes.
     assert json.loads(api.requests[-1].content) == wire
 
