@@ -10,6 +10,7 @@ from ucli.models import Payload
 from ucli.resources.acl_rules import AclRules
 from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
+from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
 from ucli.resources.sites import SiteId, Sites
 from ucli.resources.traffic_matching_lists import TrafficMatchingLists
@@ -83,3 +84,7 @@ class Client:
     def acl_rules(self, site_id: SiteId) -> AclRules:
         """The ACL rules of the site ``site_id``; this sends nothing."""
         return AclRules(self._transport, site_id)
+
+    def firewall_zones(self, site_id: SiteId) -> FirewallZones:
+        """The firewall zones of the site ``site_id``; this sends nothing."""
+        return FirewallZones(self._transport, site_id)

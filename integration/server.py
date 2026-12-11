@@ -16,8 +16,9 @@ Containerfile`` from it: the emulated devices.
 own, with no route to anywhere else, waits for the Network application, and
 sets it up headlessly: a local owner with a new random password, no UI.com
 account, and an API key. It adopts a gateway and a switch, through the API,
-and writes the server's address, certificate, API key, default site, and
-devices to the state directory, privately, for the live tests to read.
+turns on the zone-based firewall, and writes the server's address,
+certificate, API key, default site, and devices to the state directory,
+privately, for the live tests to read.
 ``down`` removes the containers, their network, and the state; the
 containers have no volumes, so nothing is kept.
 
@@ -85,6 +86,9 @@ DEVICES = (
 STATE_FILENAME = "server.json"
 OWNER = "ucli-owner"
 INTEGRATION = "/proxy/network/integration/v1"
+PRIVATE = "/proxy/network/v2/api"
+"""The Network application's own API, which its UI uses; an API key reaches
+it too."""
 READY_WITHIN = 600.0
 """Seconds UniFi OS and its Network application have to start, about 70 on
 eight cores, and the devices to be adopted, about 20 more."""
@@ -352,6 +356,16 @@ def _set_up(url: str) -> ServerState:
         sites = _expect(api.get("/sites"), "Listing the sites").json()["data"]
         site = next(site for site in sites if site["internalReference"] == "default")
         devices = _adopt(api, site["id"])
+    # A new site has the legacy firewall, and the integration API's firewall
+    # endpoints refuse every request until the site uses zones; the UI's
+    # upgrade to them is this request, and cannot be undone.
+    with httpx.Client(
+        base_url=url + PRIVATE, verify=trusted, timeout=60, headers={"X-API-KEY": key}
+    ) as private:
+        _expect(
+            private.post("/site/default/firewall/migrate"),
+            "Turning on the zone-based firewall",
+        )
     return ServerState(
         url=url,
         certificate=certificate,

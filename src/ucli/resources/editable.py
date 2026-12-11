@@ -69,9 +69,19 @@ class Editable[S: Item, D: EditableDetails, W: WriteModel](Detailed[S, D]):
         leaves out is reset to the console's default.
 
         An item the console holds fields of that ucli does not know is
-        refused, because the update would reset them too.
+        refused, because the update would reset them too, and so is one
+        ``_refuse_update`` refuses.
         """
-        unknown = (await self.get(resource_id)).unknown_fields()
+        self._refuse_update(await self.get(resource_id))
+        return await self._transport.send(
+            "PUT", self._item(resource_id), body=write, parsed=self._details
+        )
+
+    def _refuse_update(self, current: D) -> None:
+        """Refuse to update ``current``, as the console holds it, when the
+        update would lose or break something: here, when it has fields ucli
+        does not know. A resource adds what it knows of its own."""
+        unknown = current.unknown_fields()
         if unknown:
             raise UnwritableError(
                 f"The {self._endpoint.noun} has fields ucli does not know, which "
@@ -79,9 +89,6 @@ class Editable[S: Item, D: EditableDetails, W: WriteModel](Detailed[S, D]):
                 f"Network instead, or with a ucli that knows them.",
                 fields=unknown,
             )
-        return await self._transport.send(
-            "PUT", self._item(resource_id), body=write, parsed=self._details
-        )
 
     async def delete(self, resource_id: UUID, /) -> None:
         """Delete the item ``resource_id``."""

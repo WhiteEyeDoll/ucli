@@ -79,16 +79,20 @@ async def test_the_system_network_reads_and_writes_back_as_a_gateway_network(
     assert (await networks.update(default.id, details.as_write())) == details
 
 
-def written(management: str, name: str, server: ServerState) -> NetworkWrite:
+def written(
+    management: str, name: str, server: ServerState, *, zone_id: UUID
+) -> NetworkWrite:
     """A network of each management type, on a VLAN and a subnet of its own;
-    the switch is the server's, which routes."""
+    the switch is the server's, which routes, and a gateway network is in
+    the zone ``zone_id`` (spec/known-differences.toml,
+    gateway-network-zone-required)."""
     vlan_id = vlan()
     host = IPv4Address(f"10.{vlan_id // 256}.{vlan_id % 256}.1")
     addresses = AddressRange(start=host + 9, stop=host + 199)
     match management:
         case "GATEWAY":
             return GatewayNetworkWrite(
-                name=name, enabled=True, vlan_id=vlan_id,
+                name=name, enabled=True, vlan_id=vlan_id, zone_id=zone_id,
                 cellular_backup_enabled=False, internet_access_enabled=True,
                 isolation_enabled=False, mdns_forwarding_enabled=False,
                 ipv4_configuration=GatewayIpv4Configuration(
@@ -130,8 +134,11 @@ async def test_a_network_is_created_changed_and_deleted(
     name: Callable[[str], str],
     server: ServerState,
     management: str,
+    internal_zone: UUID,
 ):
-    wanted = written(management, name(management.lower()), server)
+    wanted = written(
+        management, name(management.lower()), server, zone_id=internal_zone
+    )
     created = await networks.create(wanted)
     assert created.management == management
     assert created.as_write() == wanted
@@ -153,11 +160,16 @@ async def test_a_network_is_created_changed_and_deleted(
 
 
 async def test_a_routing_switch_brings_a_network_no_write_can_hold(
-    networks: Networks, name: Callable[[str], str], server: ServerState
+    networks: Networks,
+    name: Callable[[str], str],
+    server: ServerState,
+    internal_zone: UUID,
 ):
     """The console's own Inter-VLAN routing network, on VLAN 4040: a known
     difference, inter-vlan-routing-network."""
-    await networks.create(written("SWITCH", name("routing"), server))
+    await networks.create(
+        written("SWITCH", name("routing"), server, zone_id=internal_zone)
+    )
     for _ in range(30):
         summaries = await networks.list(where=field("vlanId").eq(4040))
         if summaries:

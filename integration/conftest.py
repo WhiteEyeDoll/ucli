@@ -4,9 +4,9 @@
 It is not part of ``uv run pytest``, whose ``testpaths`` leave it out; run it
 with ``uv run pytest integration``. The socket guard stays on: the server
 answers on 127.0.0.1, and the suite refuses any other address. Every network,
-traffic matching list, and ACL rule it creates, and every DNS policy's domain,
-is named ``ucli-live-TAG-...``, with a tag new for each run, and whatever a run
-leaves is deleted when it ends.
+traffic matching list, ACL rule, and firewall zone it creates, and every DNS
+policy's domain, is named ``ucli-live-TAG-...``, with a tag new for each run,
+and whatever a run leaves is deleted when it ends.
 """
 
 import asyncio
@@ -29,7 +29,9 @@ from integration.server import (
     state_directory,
 )
 from ucli.client import Client
+from ucli.errors import ApiError
 from ucli.filters import field
+from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
 from ucli.transport import Trust
 
@@ -95,6 +97,35 @@ def networks(client: Client, server: ServerState) -> Networks:
     return client.networks(UUID(server.site_id))
 
 
+@pytest.fixture
+async def zones(client: Client, server: ServerState) -> FirewallZones:
+    """The firewall zones of the test server's default site, once they can
+    be listed: for a moment after a test deletes a gateway network, they
+    cannot (spec/known-differences.toml, deleted-network-in-zone)."""
+    zones = client.firewall_zones(UUID(server.site_id))
+    for _ in range(50):
+        try:
+            await zones.list(limit=1)
+        except ApiError as error:
+            if error.api_code != "api.firewall.zone.network-does-not-exist":
+                raise
+            await asyncio.sleep(0.1)
+        else:
+            return zones
+    pytest.fail("The firewall zones could not be listed within 5 s.")
+
+
+@pytest.fixture
+async def internal_zone(zones: FirewallZones) -> UUID:
+    """The ID of the site's Internal zone, where a gateway network goes by
+    default."""
+    [zone] = await zones.list(
+        where=field("name").eq("Internal")
+        & field("metadata.origin").eq("SYSTEM_DEFINED")
+    )
+    return zone.id
+
+
 @pytest.fixture(scope="session", autouse=True)
 def leave_nothing(server: ServerState, tag: str) -> Iterator[None]:
     """Delete what this run created, whatever its tests left."""
@@ -103,6 +134,10 @@ def leave_nothing(server: ServerState, tag: str) -> Iterator[None]:
     async def clean() -> None:
         async with client_of(server) as session:
             site_id = UUID(server.site_id)
+            # Zones first: their networks go back to Internal.
+            zones = session.firewall_zones(site_id)
+            for zone in await zones.list(where=field("name").like(f"{PREFIX}-{tag}-*")):
+                await zones.delete(zone.id)
             networks = session.networks(site_id)
             for network in await networks.list(
                 where=field("name").like(f"{PREFIX}-{tag}-*")

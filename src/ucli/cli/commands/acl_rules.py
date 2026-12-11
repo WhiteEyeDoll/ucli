@@ -19,7 +19,7 @@ from ucli.application.console import Console
 from ucli.cli.completion import completing
 from ucli.cli.editing import confirm, difference, require_confirmation
 from ucli.cli.invocation import Invocation, current
-from ucli.cli.output import text
+from ucli.cli.output import counted, text
 from ucli.cli.resources import (
     YES_OPTION,
     EditableKind,
@@ -54,8 +54,7 @@ def matched(end: IpEndpoint | MacEndpoint | None) -> str:
         case AddressEndpoint(ip_addresses_or_subnets=addresses, port_filter=ports):
             return _with_ports(", ".join(map(str, addresses)), ports)
         case NetworkEndpoint(network_ids=networks, port_filter=ports):
-            counted = f"{len(networks)} network{'s' * (len(networks) > 1)}"
-            return _with_ports(counted, ports)
+            return _with_ports(counted(len(networks), "network"), ports)
         case PortEndpoint(port_filter=ports):
             return _with_ports("any", ports)
         case MacEndpoint(mac_addresses=addresses, prefix_length=None):

@@ -1,0 +1,7 @@
+exit code: 0
+--- stdout ---
+NAME      NETWORKS    ORIGIN          ID
+Internal  1 network   SYSTEM_DEFINED  00000000-0000-4000-8000-000000000101
+External  0 networks  SYSTEM_DEFINED  00000000-0000-4000-8000-000000000102
+cameras   0 networks  USER_DEFINED    00000000-0000-4000-8000-000000000103
+--- stderr ---

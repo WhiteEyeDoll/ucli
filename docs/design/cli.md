@@ -27,6 +27,7 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli dns-policies list`, `get`, `create`, `edit`, `delete` | The same, for a site's DNS policies: the records its gateway answers, and the domains it forwards |
 | `ucli traffic-matching-lists list`, `get`, `create`, `edit`, `delete` | The same, for a site's lists of ports and addresses, which rules match traffic against |
 | `ucli acl-rules list`, `get`, `create`, `edit`, `delete` | The same, for what a site's switches let through, or block, by IPv4 address, network, and port, or by MAC address |
+| `ucli firewall-zones list`, `get`, `create`, `edit`, `delete` | The same, for the groups of a site's gateway networks that firewall policies allow or block traffic between; a system-defined zone that is not configurable is refused before anything is sent |
 | `ucli acl-rules move RULE --before RULE \| --after RULE [--yes]` | Moves an ACL rule just before or after another, showing the order before and after as a diff to confirm, and lists the rules in their new order |
 | `ucli devices list`, `get` | Lists a site's adopted devices, and shows one in full, with its ports and radios as tables |
 
@@ -36,7 +37,7 @@ Each command parses its options, then runs what it asks of the [asynchronous lib
 
 ### Referring to resources
 
-`NETWORK`, `DNS_POLICY`, `TRAFFIC_MATCHING_LIST`, `ACL_RULE`, `DEVICE`, and `SITE` take an ID or a name, a DNS policy's being its domain, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
+`NETWORK`, `DNS_POLICY`, `TRAFFIC_MATCHING_LIST`, `ACL_RULE`, `FIREWALL_ZONE`, `DEVICE`, and `SITE` take an ID or a name, a DNS policy's being its domain, which the library's [`resolve`](client.md#using-it) turns into an ID: what reads as a UUID is an ID, and anything else a name, which `find` looks up: a name that matches more than one is refused, listing the matches' IDs. A site also matches its internal reference, such as `default`.
 
 ### Shell completion
 

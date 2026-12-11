@@ -30,5 +30,7 @@ exit code: 2
 │                         match traffic against.                               │
 │ acl-rules               What a site's switches let through, or block, in the │
 │                         order the rules apply in.                            │
+│ firewall-zones          The groups of a site's gateway networks that         │
+│                         firewall policies allow or block traffic between.    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

@@ -119,7 +119,8 @@ class UnwritableError(UcliError):
     """A resource an update cannot write back as it was read: it holds fields
     ucli does not model, which the update would drop (code
     ``unknown_fields``), or values the API refuses in a write (code
-    ``unwritable_values``); ``fields`` names them."""
+    ``unwritable_values``), and ``fields`` names them; or the console lets
+    nobody change it (code ``not_configurable``)."""
 
     code = "unknown_fields"
 

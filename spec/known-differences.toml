@@ -88,17 +88,18 @@ says; tests/test_specification.py compares the values as integers."""
 
 [unfiltered-total-count]
 kind = "behaviour"
-schema = "Traffic matching lists page"
+schema = ["Traffic matching lists page", "Firewall zones page"]
 field = "totalCount"
 behaviour = """
-A filtered list of traffic matching lists holds only what the filter matches,
-paged as the filter leaves it, but its totalCount counts every list on the
-site."""
+A filtered list of traffic matching lists, or of firewall zones, holds only
+what the filter matches, paged as the filter leaves it, but its totalCount
+counts every list, or zone, on the site."""
 evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = """
-ucli.resources.traffic_matching_lists declares total_counts_filter=False, so
-ucli.transport reads a filtered list until a page is shorter than asked for;
-tests/support/fake_api.py answers so."""
+ucli.resources.traffic_matching_lists and ucli.resources.firewall_zones
+declare total_counts_filter=False, so ucli.transport reads a filtered list
+until a page is shorter than asked for; tests/support/fake_api.py answers
+so."""
 
 [ipv4-range-server-error]
 kind = "behaviour"
@@ -125,3 +126,46 @@ evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = """
 ucli leaves the check to the console, whose refusal names it;
 integration/test_acl_rules.py checks that it still refuses."""
+
+[gateway-network-zone-required]
+kind = "behaviour"
+schema = "IntegrationGatewayManagedNetworkCreateUpdateDto"
+field = "zoneId"
+behaviour = """
+On a site that uses the zone-based firewall, a create or an update of a
+gateway network without a zoneId, which the specification makes optional, is
+refused with 400 api.network.validation.missing-zone-id."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli keeps zoneId optional, as a site without the zone-based firewall has no
+zones, and leaves the check to the console, whose refusal names the field;
+a network read from the console carries its zoneId into an update."""
+
+[unconfigurable-zone-server-error]
+kind = "behaviour"
+schema = "Create or update firewall zone"
+behaviour = """
+The specification says only a configurable system-defined zone's networks
+can change. An update of one whose metadata says it is not configurable,
+even one that changes nothing, is not refused as such: Gateway's fails with
+500 api.unexpected-error every time; External's fails with 500, or with 422
+api.request.update-forbidden or api.firewall.zone.network-does-not-exist;
+and Vpn's is accepted. Renaming a configurable system-defined zone is
+refused with 422 api.request.update-forbidden."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.resources.firewall_zones refuses to update a zone that is not
+configurable, before anything is sent."""
+
+[deleted-network-in-zone]
+kind = "behaviour"
+schema = "Firewall zones page"
+behaviour = """
+For a moment after a gateway network is deleted, under a second, a list of
+the firewall zones, which a GET should not refuse for its data, is refused
+with 422 api.firewall.zone.network-does-not-exist, until the network has
+left its zone."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli reports it as the API's refusal, as any other; the live suite waits
+for the zones to answer before it uses them."""

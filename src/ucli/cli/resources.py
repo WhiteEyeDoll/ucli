@@ -381,7 +381,10 @@ def _drafted[S: Item, D: EditableDetails, W: WriteModel](
     invocation: Invocation, kind: EditableKind[S, D, W]
 ) -> W:
     """What the user writes in the editor, from the template of the shape
-    they choose."""
+    they choose, or of the only one."""
+    if len(kind.templates) == 1:
+        [only] = kind.templates.values()
+        return edited(invocation, template(only), kind.read)
     choices = ", ".join(kind.templates)
     answer = invocation.runtime.terminal.prompt(
         f"{kind.shape.capitalize()} ({choices})"

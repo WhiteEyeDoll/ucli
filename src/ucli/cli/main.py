@@ -11,6 +11,7 @@ from ucli.cli.commands import (
     acl_rules,
     devices,
     dns_policies,
+    firewall_zones,
     networks,
     profile,
     sites,
@@ -48,6 +49,7 @@ app.add_typer(dns_policies.app, name="dns-policies")
 app.add_typer(devices.app, name="devices")
 app.add_typer(traffic_matching_lists.app, name="traffic-matching-lists")
 app.add_typer(acl_rules.app, name="acl-rules")
+app.add_typer(firewall_zones.app, name="firewall-zones")
 
 
 @app.callback()

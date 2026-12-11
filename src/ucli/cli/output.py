@@ -58,6 +58,11 @@ def text(value: object) -> str:
             return str(value)
 
 
+def counted(number: int, noun: str) -> str:
+    """How many of ``noun`` there are, in words, such as ``2 networks``."""
+    return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
 def flatten(data: object) -> Fields:
     """Every field of ``data``, a document, as a dotted path to its value."""
     return Fields(rows=tuple(_paths(data, "")))

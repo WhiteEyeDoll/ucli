@@ -28,6 +28,7 @@ from ucli.resources import (
     acl_rules,
     devices,
     dns_policies,
+    firewall_zones,
     networks,
     traffic_matching_lists,
 )
@@ -83,6 +84,9 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (acl_rules.MacEndpoint, "IntegrationMacAclRuleMacAddressEndpointFilterDto"),
     (acl_rules.AclRuleOrdering, "ACL rule ordering"),
     (acl_rules.AclRuleOrderingWrite, "ACL rule ordering"),
+    (firewall_zones.FirewallZone, "Firewall zone"),
+    (firewall_zones.FirewallZoneWrite, "Create or update firewall zone"),
+    (Page[firewall_zones.FirewallZone], "Firewall zones page"),
     (devices.DeviceSummary, "Adopted device overview"),
     (Page[devices.DeviceSummary], "Adopted device overview page"),
     (devices.Device, "Adopted device details"),
@@ -123,6 +127,7 @@ FILTERS: list[tuple[Filterable, str]] = [
         "getTrafficMatchingLists",
     ),
     (acl_rules.ACL_RULE_FILTERS, "getAclRulePage"),
+    (firewall_zones.FIREWALL_ZONE_FILTERS, "getFirewallZones"),
 ]
 
 

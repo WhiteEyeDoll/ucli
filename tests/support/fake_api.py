@@ -1,5 +1,5 @@
 """An in-memory fake of the integration API's sites, networks, DNS policies,
-devices, traffic matching lists, and ACL rules, served through
+devices, traffic matching lists, ACL rules, and firewall zones, served through
 ``httpx.MockTransport``, for tests of the client and its resources.
 
 It answers as the test server does: pages of at most ``limit`` items, the
@@ -280,6 +280,22 @@ ACL_RULES: list[Wire] = [
 ]
 """ACL rules of both types, as a create sends them."""
 
+FIREWALL_ZONES: list[Wire] = [
+    {
+        "name": "Internal",
+        "networkIds": ["00000000-0000-4000-8000-0000000000c1"],
+        "metadata": {"origin": "SYSTEM_DEFINED", "configurable": True},
+    },
+    {
+        "name": "External",
+        "networkIds": [],
+        "metadata": {"origin": "SYSTEM_DEFINED", "configurable": False},
+    },
+    {"name": "cameras", "networkIds": []},
+]
+"""A configurable and an unconfigurable system-defined zone, as a get shows
+them, and a custom zone, as a create sends it."""
+
 
 class _Items:
     """One resource's items, by site, as the console holds them. A created
@@ -461,6 +477,10 @@ class FakeApi:
             self.sites, self._numbered, made={}, shown=_device_overview
         )
         self._acl_rules = _Ordered(self.sites, self._numbered, made=user_defined)
+        # spec/known-differences.toml: unfiltered-total-count.
+        self._firewall_zones = _Items(
+            self.sites, self._numbered, made=user_defined, total_counts_filter=False
+        )
         self.networks = self._networks.by_site
         """Each site's networks, by ID, in their wire form."""
         self.dns_policies = self._dns_policies.by_site
@@ -487,6 +507,10 @@ class FakeApi:
         """Store ``wire`` as the console would after creating it, last in
         the order; its ID."""
         return self._acl_rules.add(wire, str(site_id))
+
+    def add_firewall_zone(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Store ``wire`` as the console would after creating it; its ID."""
+        return self._firewall_zones.add(wire, str(site_id))
 
     def add_device(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Adopt the device ``wire`` describes, as a get shows it; its ID."""
@@ -526,6 +550,9 @@ class FakeApi:
                 r"sites/([^/]+)/traffic-matching-lists", writable=True
             ),
             *self._acl_rules.routes(r"sites/([^/]+)/acl-rules", writable=True),
+            *self._firewall_zones.routes(
+                r"sites/([^/]+)/firewall/zones", writable=True
+            ),
         ]
 
     def _references(
