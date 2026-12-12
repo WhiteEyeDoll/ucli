@@ -80,3 +80,35 @@ def test_move_after_the_system_defined_policies(
         "10001",
         "40000",
     ]
+
+
+def test_logging_is_patched_once_confirmed(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    policy_id = api.add_firewall_policy(FIREWALL_POLICIES[0])
+    terminal.confirmations = [True]
+
+    result = ucli("firewall-policies", "logging", policy_id, "--no-syslog")
+
+    assert result.exit_code == 0, result.output
+    assert "will have syslog logging off." in result.stderr
+    patches = [r for r in api.requests if r.method == "PATCH"]
+    assert [json.loads(r.content) for r in patches] == [{"loggingEnabled": False}]
+
+
+def test_logging_needs_something_to_change(ucli: Ucli, api: FakeApi):
+    result = ucli("firewall-policies", "logging", "anything")
+    assert result.exit_code == 2
+    assert "Give --syslog or --no-syslog, or --flows or --no-flows." in result.stderr
+    assert api.requests == []
+
+
+def test_logging_of_a_derived_policy_is_refused_before_asking(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    policy_id = api.add_firewall_policy(DERIVED_FIREWALL_POLICY)
+    result = ucli("firewall-policies", "logging", policy_id, "--syslog")
+    assert result.exit_code != 0
+    assert "is derived from other settings, and cannot be changed" in result.stderr
+    assert terminal.asked == []
+    assert all(request.method == "GET" for request in api.requests)

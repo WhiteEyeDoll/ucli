@@ -1119,6 +1119,11 @@ class FakeApi:
             *self._firewall_policies.routes(
                 r"sites/([^/]+)/firewall/policies", writable=True
             ),
+            (
+                r"sites/([^/]+)/firewall/policies/([^/]+)",
+                "PATCH",
+                self._policy_patched,
+            ),
         ]
 
     def _statistics(
@@ -1152,6 +1157,31 @@ class FakeApi:
                 422, "api.device.port.poe-not-supported", "Port does not support PoE"
             )
         return httpx.Response(200)
+
+    def _policy_patched(
+        self, request: httpx.Request, site_id: str, policy_id: str
+    ) -> httpx.Response:
+        # The test server's refusals, each checked against it.
+        policies = self._firewall_policies.by_site.get(site_id, {})
+        policy = policies.get(policy_id)
+        if policy is None:
+            return _missing()
+        if policy["metadata"] == {"origin": "DERIVED"}:
+            return _error(
+                400,
+                "api.firewall.policy.operation.derived-firewall-policy-patch-forbidden",
+                "Modifications of derived firewall policy is not allowed",
+            )
+        patch = json.loads(request.content)
+        unknown = set(patch) - {"loggingEnabled", "reportFlowEnabled"}
+        if unknown:
+            return _error(
+                400,
+                "api.request.unknown-property",
+                f"Unknown request body property '$.{min(unknown)}'",
+            )
+        policies[policy_id] = {**policy, **patch}
+        return _json(policies[policy_id])
 
     def _client_action(
         self, request: httpx.Request, site_id: str, client_id: str

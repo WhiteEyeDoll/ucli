@@ -32,7 +32,7 @@ PAGE_SIZE = 200
 DEFAULT_TIMEOUT = 30.0
 """Seconds to wait for a connection, and for each read or write on it."""
 
-type Method = Literal["GET", "POST", "PUT", "DELETE"]
+type Method = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 type Parameters = Mapping[str, str | int]
 
 # What failed before a request could leave this machine.
@@ -230,7 +230,7 @@ class Transport:
 
     async def send[T](
         self,
-        method: Literal["POST", "PUT"],
+        method: Literal["POST", "PUT", "PATCH"],
         path: str,
         *,
         body: WriteModel,

@@ -4,24 +4,38 @@ firewall zones.
 The commands every resource has come from ``ucli.cli.resources``; what is a
 firewall policy's own is here: its columns, which name each zone, and the
 order ``move`` changes, of the policies between the same two zones, in which
-``system-defined`` names the place of the system-defined policies.
+``system-defined`` names the place of the system-defined policies; and
+``logging``, which patches only a policy's logging.
 """
 
+import asyncio
 from collections.abc import Mapping
 from types import MappingProxyType
+from typing import Annotated
 from uuid import UUID
 
 import typer
 from pydantic import TypeAdapter
 
+from ucli.application import changes
 from ucli.application.console import Console
+from ucli.cli.editing import confirm, require_confirmation
+from ucli.cli.invocation import current
 from ucli.cli.output import text
-from ucli.cli.resources import OrderedKind, add_editing, add_moving, add_reading
+from ucli.cli.resources import (
+    YES_OPTION,
+    OrderedKind,
+    add_editing,
+    add_moving,
+    add_reading,
+)
+from ucli.errors import InputError
 from ucli.filters import field
 from ucli.resources.firewall_policies import (
     KEPT_BY_CONSOLE,
     FirewallPolicies,
     FirewallPolicy,
+    FirewallPolicyPatch,
     FirewallPolicyWrite,
     PolicyOrder,
     Slot,
@@ -124,3 +138,63 @@ app = typer.Typer(
 add_reading(app, FIREWALL_POLICIES)
 add_editing(app, FIREWALL_POLICIES)
 add_moving(app, FIREWALL_POLICIES)
+
+
+@app.command("logging")
+def logging(
+    context: typer.Context,
+    policy: Annotated[str, FIREWALL_POLICIES.argument()],
+    *,
+    syslog: Annotated[
+        bool | None,
+        typer.Option(
+            "--syslog/--no-syslog",
+            help="Log the traffic the policy matches to a remote syslog server.",
+        ),
+    ] = None,
+    flows: Annotated[
+        bool | None,
+        typer.Option(
+            "--flows/--no-flows",
+            help="Report the traffic the policy matches in Insights Flows; "
+            "Network 10.6 refuses it.",
+        ),
+    ] = None,
+    yes: Annotated[bool, YES_OPTION] = False,
+) -> None:
+    """Change only how a policy logs what it matches, leaving the rest as the
+    console has it."""
+    if syslog is None and flows is None:
+        raise InputError("Give --syslog or --no-syslog, or --flows or --no-flows.")
+    patch = FirewallPolicyPatch(logging_enabled=syslog, report_flow_enabled=flows)
+    invocation = current(context)
+    require_confirmation(invocation, yes=yes)
+
+    async def patched() -> FirewallPolicy:
+        async with invocation.console() as console:
+            policies = await console.firewall_policies()
+            policy_id = await policies.resolve(policy)
+
+            def confirmed(shown: FirewallPolicy) -> None:
+                shown.require_changeable()
+                changed = ", ".join(
+                    f"{name} {'on' if on else 'off'}"
+                    for name, on in (("syslog logging", syslog), ("flows", flows))
+                    if on is not None
+                )
+                described = FIREWALL_POLICIES.identified(shown)
+                confirm(
+                    invocation,
+                    f"The firewall policy {described} will have {changed}.",
+                    yes=yes,
+                )
+
+            return await changes.act(
+                policies,
+                policy_id,
+                lambda _: policies.patch(policy_id, patch),
+                confirm=confirmed,
+            )
+
+    described = FIREWALL_POLICIES.identified(asyncio.run(patched()))
+    typer.echo(f"Changed the logging of the firewall policy {described}.", err=True)

@@ -615,6 +615,19 @@ KEPT_BY_CONSOLE = kept_by_console(_Read)
 ignored."""
 
 
+class FirewallPolicyPatch(WriteModel):
+    """What a patch changes of a firewall policy, its logging; what is
+    absent stays as it is."""
+
+    logging_enabled: bool | None = None
+    """Whether traffic the policy matches is logged to a remote syslog
+    server."""
+    report_flow_enabled: bool | None = None
+    """Whether traffic the policy matches is reported in Insights Flows.
+    Network 10.6 refuses it (spec/known-differences.toml:
+    report-flow-unknown)."""
+
+
 class FirewallPolicy(_Policy, _Read):
     # A derived policy may have no name: spec/known-differences.toml,
     # unnamed-derived-policy.
@@ -635,8 +648,9 @@ class FirewallPolicy(_Policy, _Read):
 
     def require_changeable(self) -> None:
         # The console refuses to change a policy it derives from other
-        # settings, with 400 derived-firewall-policy-update-forbidden, and
-        # one may have no name to write: the test server.
+        # settings, with 400 derived-firewall-policy-update-forbidden, or
+        # -patch-forbidden for a patch, and one may have no name to write:
+        # the test server.
         if self.metadata.origin == "DERIVED":
             raise UnwritableError(
                 f"The firewall policy {self.id} is derived from other settings, "
@@ -734,6 +748,16 @@ class FirewallPolicies(Editable[FirewallPolicy, FirewallPolicy, FirewallPolicyWr
             ),
             page=_PAGE,
             details=_POLICY,
+        )
+
+    async def patch(
+        self, policy_id: FirewallPolicyId, patch: FirewallPolicyPatch, /
+    ) -> FirewallPolicy:
+        """Change what ``patch`` sets of the policy ``policy_id``, leaving
+        the rest; the policy then. The console refuses it for a derived
+        policy."""
+        return await self._transport.send(
+            "PATCH", self._item(policy_id), body=patch, parsed=_POLICY
         )
 
     def order(self, pair: ZonePair) -> ZonePairOrder:

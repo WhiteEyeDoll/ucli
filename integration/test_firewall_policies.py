@@ -1,6 +1,7 @@
 """Firewall policies against the test server: policies of many shapes
 created, changed, and deleted; filtering by zone; the order of a zone pair,
-and moving a policy in it; and the derived policies nobody may change."""
+and moving a policy in it; a patch of a policy's logging; and the derived
+policies nobody may change."""
 
 import json
 from collections.abc import Callable
@@ -18,7 +19,11 @@ from tests.support.fake_api import (
 from ucli.client import Client
 from ucli.errors import ApiError, UnwritableError
 from ucli.filters import field
-from ucli.resources.firewall_policies import FirewallPolicies, FirewallPolicyWrite
+from ucli.resources.firewall_policies import (
+    FirewallPolicies,
+    FirewallPolicyPatch,
+    FirewallPolicyWrite,
+)
 from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
 from ucli.resources.ordering import Placement
@@ -101,12 +106,17 @@ async def test_a_derived_policy_is_neither_updated_nor_deleted(
 
     with pytest.raises(UnwritableError, match="is derived from other settings"):
         derived.as_write()
-    with pytest.raises(ApiError) as raised:
+    with pytest.raises(ApiError) as deleting:
         await policies.delete(derived.id)
+    with pytest.raises(ApiError) as patching:
+        await policies.patch(derived.id, FirewallPolicyPatch(logging_enabled=True))
 
-    assert raised.value.status == 400
-    assert raised.value.api_code == (
+    assert (deleting.value.status, patching.value.status) == (400, 400)
+    assert deleting.value.api_code == (
         "api.firewall.policy.operation.derived-firewall-policy-deletion-forbidden"
+    )
+    assert patching.value.api_code == (
+        "api.firewall.policy.operation.derived-firewall-policy-patch-forbidden"
     )
 
 
@@ -127,3 +137,25 @@ async def test_a_new_policy_goes_last_before_the_system_defined_ones_and_moves(
     assert await order.reorder(moved) == moved
     assert (await policies.get(made[0])).index >= 40000
     assert (await order.ordering()).after_system_defined[0] == made[0]
+
+
+async def test_a_patch_changes_only_a_policys_logging(
+    policies: FirewallPolicies,
+    on_server: Callable[[dict[str, object]], FirewallPolicyWrite],
+):
+    created = await policies.create(on_server(FIREWALL_POLICIES[0]))
+    logged = not created.logging_enabled
+
+    patched = await policies.patch(
+        created.id, FirewallPolicyPatch(logging_enabled=logged)
+    )
+    with pytest.raises(ApiError) as flows:
+        await policies.patch(created.id, FirewallPolicyPatch(report_flow_enabled=True))
+    await policies.delete(created.id)
+
+    assert patched.logging_enabled is logged
+    assert patched.as_write() == created.as_write().model_copy(
+        update={"logging_enabled": logged}
+    )
+    # spec/known-differences.toml: report-flow-unknown.
+    assert flows.value.api_code == "api.request.unknown-property"

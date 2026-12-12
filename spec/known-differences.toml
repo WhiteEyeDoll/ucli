@@ -198,7 +198,7 @@ schema = "Firewall policy"
 field = "reportFlowEnabled"
 behaviour = """
 Network 10.6.109 leaves reportFlowEnabled out of every firewall policy, though
-the specification requires it, and refuses it in a write with 400
+the specification requires it, and refuses it in a write or a patch with 400
 api.request.unknown-property; it is newer than that version."""
 evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = """

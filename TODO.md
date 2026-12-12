@@ -32,13 +32,13 @@ Decided, in [`docs/design/`](docs/design/README.md), with the [conventions](docs
 
 ## The client library
 
-Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering with sets, and sites, networks, DNS policies, traffic matching lists, ACL rules and their order, firewall zones, firewall policies and their order, reading devices and their latest statistics, power-cycling a port's PoE, reading devices pending adoption, clients and authorizing guests, switching (LAGs, MC-LAG domains, and switch stacks), and the supporting lists (countries, DPI applications and categories, device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs), tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
+Done, as [designed](docs/design/client.md): the shared model bases, the errors, the transport with TLS by verification or a trusted certificate, pagination and filtering with sets, and sites, networks, DNS policies, traffic matching lists, ACL rules and their order, firewall zones, firewall policies, their order, and patching their logging, reading devices and their latest statistics, power-cycling a port's PoE, reading devices pending adoption, clients and authorizing guests, switching (LAGs, MC-LAG domains, and switch stacks), and the supporting lists (countries, DPI applications and categories, device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs), tested against an in-memory fake of the API. `spec/openapi.json` is v11.1.61's specification; tests compare every model and filter declaration with it, and `spec/known-differences.toml` records where the API differs.
 
 TLS handshakes are tested against a local server with a self-signed certificate the `openssl` command makes, and [the live suite](#a-live-suite) checks the models against what the test server returns.
 
 ## The command-line tool
 
-Done, as [designed](docs/design/cli.md): profiles with keyring credentials and accepted certificates, `sites list`, `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, `dns-policies`, `traffic-matching-lists`, `acl-rules`, `firewall-zones`, and `firewall-policies` with the same, but `references`, `move` of ACL rules and firewall policies, `devices` with `list`, `get`, `statistics`, and `power-cycle`, `clients` with `list`, `get`, `authorize-guest`, and `unauthorize-guest`, `list` of devices pending adoption and of the supporting lists, and `list` and `get` of LAGs, MC-LAG domains, and switch stacks, with the editor, files, `--set`, confirmation, and completion of names. Tested through Typer's test runner against the fake console, a scripted terminal, and an in-memory keyring.
+Done, as [designed](docs/design/cli.md): profiles with keyring credentials and accepted certificates, `sites list`, `networks` with `list`, `get`, `create`, `edit`, `delete`, and `references`, `dns-policies`, `traffic-matching-lists`, `acl-rules`, `firewall-zones`, and `firewall-policies` with the same, but `references`, `move` of ACL rules and firewall policies, `logging` of firewall policies, `devices` with `list`, `get`, `statistics`, and `power-cycle`, `clients` with `list`, `get`, `authorize-guest`, and `unauthorize-guest`, `list` of devices pending adoption and of the supporting lists, and `list` and `get` of LAGs, MC-LAG domains, and switch stacks, with the editor, files, `--set`, confirmation, and completion of names. Tested through Typer's test runner against the fake console, a scripted terminal, and an in-memory keyring.
 
 ## A live suite
 
@@ -58,7 +58,7 @@ Still to do: run it on CI (see [the test server](#a-disposable-test-server-unifi
 
 ## After v0.1.0
 
-The rest of the API, each resource on the same client and CLI patterns: adopting, removing, and restarting devices; WiFi broadcasts, hotspot guests and vouchers, and changing a firewall policy's logging with `PATCH`.
+The rest of the API, each resource on the same client and CLI patterns: adopting, removing, and restarting devices; WiFi broadcasts, and hotspot guests and vouchers.
 
 ### An Ansible collection
 

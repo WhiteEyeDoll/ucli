@@ -1,6 +1,6 @@
 """Firewall policies: reading and writing one back, the values the console
-holds as sets, filtering by zone, and the derived policies no update may
-change."""
+holds as sets, filtering by zone, patching only the logging, and the derived
+policies no update or patch may change."""
 
 import json
 from uuid import UUID
@@ -22,6 +22,7 @@ from ucli.errors import ApiError, InputError, UnwritableError
 from ucli.filters import field
 from ucli.resources.firewall_policies import (
     FirewallPolicies,
+    FirewallPolicyPatch,
     FirewallPolicyWrite,
     PolicyOrder,
     Slot,
@@ -168,3 +169,31 @@ def test_a_policy_of_another_zone_pair_is_no_place_to_move_to() -> None:
 
     with pytest.raises(InputError, match=f"{C} is not a user-defined policy between"):
         order.placed(A, Placement(side="after", other=C))
+
+
+async def test_a_patch_sends_only_what_it_sets(
+    policies: FirewallPolicies, api: FakeApi
+) -> None:
+    policy_id = UUID(api.add_firewall_policy(FIREWALL_POLICIES[0]))
+    before = await policies.get(policy_id)
+
+    after = await policies.patch(
+        policy_id, FirewallPolicyPatch(logging_enabled=not before.logging_enabled)
+    )
+
+    [sent] = [request for request in api.requests if request.method == "PATCH"]
+    assert json.loads(sent.content) == {"loggingEnabled": not before.logging_enabled}
+    assert after.logging_enabled is not before.logging_enabled
+    assert (
+        after.as_write().model_copy(update={"logging_enabled": before.logging_enabled})
+        == before.as_write()
+    )
+
+
+async def test_the_console_refuses_to_patch_a_derived_policy(
+    policies: FirewallPolicies, api: FakeApi
+) -> None:
+    policy_id = UUID(api.add_firewall_policy(DERIVED_FIREWALL_POLICY))
+
+    with pytest.raises(ApiError, match="derived-firewall-policy-patch-forbidden"):
+        await policies.patch(policy_id, FirewallPolicyPatch(logging_enabled=True))

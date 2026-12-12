@@ -210,6 +210,7 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (Page[devices.PendingDevice], "Device pending adoption page"),
     (Page[switching.Lag], "IntegrationLagPageDto"),
     (Page[clients.Client], "Client overview page"),
+    (firewall_policies.FirewallPolicyPatch, "Patch firewall policy"),
     (clients.GuestAuthorization, "Guest authorization details"),
     (clients.GuestUsage, "Guest authorization usage details"),
     (switching.LagMember, "IntegrationLagMemberDto"),
