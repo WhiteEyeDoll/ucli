@@ -24,7 +24,7 @@ def test_edit_by_name_though_the_total_counts_every_list(ucli: Ucli, api: FakeAp
     for wire in TRAFFIC_MATCHING_LISTS:
         api.add_traffic_matching_list(wire)
     result = ucli(
-        "traffic-matching-lists", "edit", "web", "--set", "name=https", "--yes"
+        "traffic-matching-lists", "edit", "web", "--set", "name=https", "--no-confirm"
     )
     assert result.exit_code == 0, result.output
     assert json.loads(api.requests[-1].content)["name"] == "https"

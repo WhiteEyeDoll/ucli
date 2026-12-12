@@ -21,7 +21,7 @@ from ucli.cli.editing import confirm, require_confirmation
 from ucli.cli.invocation import current
 from ucli.cli.output import text
 from ucli.cli.resources import (
-    YES_OPTION,
+    NO_CONFIRM_OPTION,
     OrderedKind,
     act_on,
     add_editing,
@@ -159,7 +159,7 @@ def logging(
             "Network 10.6 refuses it.",
         ),
     ] = None,
-    yes: Annotated[bool, YES_OPTION] = False,
+    no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
 ) -> None:
     """Change only how a policy logs what it matches, leaving the rest as the
     console has it."""
@@ -167,7 +167,7 @@ def logging(
         raise InputError("Give --syslog or --no-syslog, or --flows or --no-flows.")
     patch = FirewallPolicyPatch(logging_enabled=syslog, report_flow_enabled=flows)
     invocation = current(context)
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
 
     def confirmed(shown: FirewallPolicy) -> None:
         shown.require_changeable()
@@ -180,7 +180,7 @@ def logging(
         confirm(
             invocation,
             f"The firewall policy {described} will have {changed}.",
-            yes=yes,
+            no_confirm=no_confirm,
         )
 
     described = FIREWALL_POLICIES.identified(

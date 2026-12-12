@@ -147,7 +147,9 @@ class TestCreate:
     def test_from_a_file(self, ucli: Ucli, api: FakeApi, tmp_path: Path):
         path = tmp_path / "network.yaml"
         path.write_text("management: UNMANAGED\nname: iot\nenabled: true\nvlanId: 30\n")
-        result = ucli("-o", "json", "networks", "create", "-f", str(path), "--yes")
+        result = ucli(
+            "-o", "json", "networks", "create", "-f", str(path), "--no-confirm"
+        )
         assert result.exit_code == 0, result.output
         assert json.loads(result.stdout)["name"] == "iot"
         assert "name: iot" in result.stderr
@@ -157,7 +159,7 @@ class TestCreate:
         self, ucli: Ucli, api: FakeApi, iot: str, terminal: ScriptedTerminal
     ):
         terminal.stdin = ucli("-o", "yaml", "networks", "get", "iot").stdout
-        result = ucli("networks", "create", "-f", "-", "--yes")
+        result = ucli("networks", "create", "-f", "-", "--no-confirm")
         assert result.exit_code == 0, result.output
         assert json.loads(api.requests[-1].content) == unmanaged("iot", 30)
 
@@ -165,7 +167,7 @@ class TestCreate:
         self, ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
     ):
         terminal.stdin = "management: UNMANAGED\nname: iot\nvlanId: 5000\nextra: 1\n"
-        result = ucli("networks", "create", "-f", "-", "--yes")
+        result = ucli("networks", "create", "-f", "-", "--no-confirm")
         assert result.exit_code == 2
         assert result.stderr == (
             "error[invalid_input]: UNMANAGED.enabled: Field required\n"
@@ -187,12 +189,14 @@ class TestCreate:
         self, ucli: Ucli, terminal: ScriptedTerminal, text: str, message: str
     ):
         terminal.stdin = text
-        result = ucli("networks", "create", "-f", "-", "--yes")
+        result = ucli("networks", "create", "-f", "-", "--no-confirm")
         assert result.exit_code == 2
         assert message in result.stderr
 
     def test_a_missing_file_is_refused(self, ucli: Ucli, tmp_path: Path):
-        result = ucli("networks", "create", "-f", str(tmp_path / "x.yaml"), "--yes")
+        result = ucli(
+            "networks", "create", "-f", str(tmp_path / "x.yaml"), "--no-confirm"
+        )
         assert result.exit_code == 2
         assert "Cannot read" in result.stderr
 
@@ -261,7 +265,7 @@ class TestCreate:
         self, ucli: Ucli, terminal: ScriptedTerminal
     ):
         terminal.is_interactive = False
-        result = ucli("networks", "create", "--yes")
+        result = ucli("networks", "create", "--no-confirm")
         assert result.exit_code == 2
         assert "-f FILE" in result.stderr
 
@@ -270,7 +274,7 @@ class TestEdit:
     def test_field_by_field(self, ucli: Ucli, api: FakeApi, iot: str, snapshot):
         result = ucli(
             "networks", "edit", "iot", "--set", "vlanId=31", "--set", "enabled=false",
-            "--yes",
+            "--no-confirm",
         )  # fmt: skip
         assert render_result(result) == snapshot
         assert json.loads(api.requests[-1].content) == unmanaged(
@@ -288,12 +292,12 @@ class TestEdit:
         result = ucli(
             "networks", "edit", "iot",
             "--set", "dhcpGuarding.trustedDhcpServerIpAddresses=[192.0.2.2]",
-            "--yes",
+            "--no-confirm",
         )  # fmt: skip
         assert result.exit_code == 0, result.output
         sent = json.loads(api.requests[-1].content)
         assert sent["dhcpGuarding"] == {"trustedDhcpServerIpAddresses": ["192.0.2.2"]}
-        ucli("networks", "edit", "iot", "--set", "dhcpGuarding=null", "--yes")
+        ucli("networks", "edit", "iot", "--set", "dhcpGuarding=null", "--no-confirm")
         assert "dhcpGuarding" not in json.loads(api.requests[-1].content)
 
     @pytest.mark.parametrize(
@@ -308,7 +312,7 @@ class TestEdit:
     def test_a_setting_with_a_mistake_is_refused(
         self, ucli: Ucli, api: FakeApi, iot: str, setting: str, message: str
     ):
-        result = ucli("networks", "edit", "iot", "--set", setting, "--yes")
+        result = ucli("networks", "edit", "iot", "--set", setting, "--no-confirm")
         assert result.exit_code == 2
         assert message in result.stderr
         assert changes(api) == []
@@ -316,7 +320,7 @@ class TestEdit:
     def test_from_a_file(self, ucli: Ucli, api: FakeApi, iot: str, tmp_path: Path):
         path = tmp_path / "iot.json"
         path.write_text(json.dumps(unmanaged("iot", 32)))
-        result = ucli("networks", "edit", iot, "-f", str(path), "--yes")
+        result = ucli("networks", "edit", iot, "-f", str(path), "--no-confirm")
         assert result.exit_code == 0, result.output
         assert json.loads(api.requests[-1].content)["vlanId"] == 32
 
@@ -324,7 +328,7 @@ class TestEdit:
         self, ucli: Ucli, api: FakeApi, iot: str, terminal: ScriptedTerminal
     ):
         terminal.stdin = yaml.safe_dump(unmanaged("iot", 30))
-        result = ucli("networks", "edit", "iot", "-f", "-", "--yes")
+        result = ucli("networks", "edit", "iot", "-f", "-", "--no-confirm")
         assert result.exit_code == 0, result.output
         assert result.stderr == "The network already is as given; nothing was sent.\n"
         assert changes(api) == []
@@ -373,7 +377,7 @@ class TestEdit:
     ):
         api.add_network(unmanaged("Inter-VLAN routing", 4040))
         result = ucli(
-            "networks", "edit", "Inter-VLAN routing", "--set", "name=x", "--yes"
+            "networks", "edit", "Inter-VLAN routing", "--set", "name=x", "--no-confirm"
         )
         assert result.exit_code == 1
         assert result.stderr.startswith("error[unwritable_values]:")
@@ -396,7 +400,7 @@ class TestEdit:
         self, ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
     ):
         terminal.is_interactive = False
-        result = ucli("networks", "edit", "iot", "--yes")
+        result = ucli("networks", "edit", "iot", "--no-confirm")
         assert result.exit_code == 2
         assert "-f FILE or --set" in result.stderr
 
@@ -423,7 +427,7 @@ class TestDelete:
         assert changes(api) == []
 
     def test_yes_confirms_in_advance(self, ucli: Ucli, api: FakeApi, iot: str):
-        result = ucli("networks", "delete", iot, "--yes")
+        result = ucli("networks", "delete", iot, "--no-confirm")
         assert result.exit_code == 0, result.output
         assert changes(api) == ["DELETE"]
 

@@ -8,9 +8,9 @@ an ``EditableKind``, or an ``OrderedKind``, and ``add_listing``,
 the commands.
 Each follows *parse options, resolve what they refer to, act, render*. A
 change is confirmed before it is sent, and refused before anything is sent
-when nobody is there to confirm it and ``--yes`` did not. ``act_on`` gives a
-command of a resource's own that acts on one item, such as restarting a
-device, the same steps.
+when nobody is there to confirm it and ``--no-confirm`` was not given.
+``act_on`` gives a command of a resource's own that acts on one item, such
+as restarting a device, the same steps.
 """
 
 import asyncio
@@ -51,7 +51,9 @@ from ucli.resources.editable import Editable, EditableDetails
 from ucli.resources.listing import Detailed, Listing
 from ucli.resources.ordering import Placement, Side
 
-YES_OPTION = typer.Option("--yes", "-y", help="Confirm the change in advance.")
+NO_CONFIRM_OPTION = typer.Option(
+    "--no-confirm", help="Make the change without asking; what it does is still shown."
+)
 """The option of every command that changes something."""
 
 
@@ -258,9 +260,9 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
         context: typer.Context,
         *,
         file: Annotated[str | None, file_option] = None,
-        yes: Annotated[bool, YES_OPTION] = False,
+        no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
     ) -> None:
-        _create(current(context), kind, file=file, yes=yes)
+        _create(current(context), kind, file=file, no_confirm=no_confirm)
 
     @app.command(
         "edit",
@@ -280,7 +282,7 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
                 help="Set one field, such as enabled=false; repeat for more.",
             ),
         ] = None,
-        yes: Annotated[bool, YES_OPTION] = False,
+        no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
     ) -> None:
         _edit(
             current(context),
@@ -288,7 +290,7 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
             reference,
             file=file,
             settings=settings or (),
-            yes=yes,
+            no_confirm=no_confirm,
         )
 
     @app.command(
@@ -300,9 +302,9 @@ def add_editing[S: Item, D: EditableDetails, W: WriteModel](
         context: typer.Context,
         reference: Annotated[str, kind.argument()],
         *,
-        yes: Annotated[bool, YES_OPTION] = False,
+        no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
     ) -> None:
-        _delete(current(context), kind, reference, yes=yes)
+        _delete(current(context), kind, reference, no_confirm=no_confirm)
 
 
 def add_moving[S: Item, D: EditableDetails, W: WriteModel, O, T](
@@ -329,7 +331,7 @@ def add_moving[S: Item, D: EditableDetails, W: WriteModel, O, T](
         *,
         before: Annotated[str | None, other_option("before")] = None,
         after: Annotated[str | None, other_option("after")] = None,
-        yes: Annotated[bool, YES_OPTION] = False,
+        no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
     ) -> None:
         match before, after:
             case str(other), None:
@@ -338,7 +340,13 @@ def add_moving[S: Item, D: EditableDetails, W: WriteModel, O, T](
                 placement = Placement(side="after", other=other)
             case _:
                 raise InputError("Give either --before or --after.")
-        _move(current(context), kind, reference, placement=placement, yes=yes)
+        _move(
+            current(context),
+            kind,
+            reference,
+            placement=placement,
+            no_confirm=no_confirm,
+        )
 
 
 def show_details[S: Item, D: Payload](
@@ -421,9 +429,13 @@ def _list[S: Entry](
 
 
 def _create[S: Item, D: EditableDetails, W: WriteModel](
-    invocation: Invocation, kind: EditableKind[S, D, W], *, file: str | None, yes: bool
+    invocation: Invocation,
+    kind: EditableKind[S, D, W],
+    *,
+    file: str | None,
+    no_confirm: bool,
 ) -> None:
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
     if file is None:
         invocation.require_terminal(f"give the {kind.noun} with -f FILE.")
         write = _drafted(invocation, kind)
@@ -431,7 +443,7 @@ def _create[S: Item, D: EditableDetails, W: WriteModel](
         write = kind.read(_document(read_file(invocation, file)))
 
     def confirmed(shown: W) -> None:
-        confirm(invocation, as_yaml(shown), yes=yes)
+        confirm(invocation, as_yaml(shown), no_confirm=no_confirm)
 
     async def created() -> D:
         async with invocation.console() as console:
@@ -449,11 +461,11 @@ def _edit[S: Item, D: EditableDetails, W: WriteModel](  # noqa: PLR0913 - the op
     *,
     file: str | None,
     settings: Sequence[str],
-    yes: bool,
+    no_confirm: bool,
 ) -> None:
     if file is not None and settings:
         raise InputError("Give either -f or --set, not both.")
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
     if file is None and not settings:
         invocation.require_terminal("give the change with -f FILE or --set.")
     given = None if file is None else _document(read_file(invocation, file))
@@ -466,7 +478,9 @@ def _edit[S: Item, D: EditableDetails, W: WriteModel](  # noqa: PLR0913 - the op
         return edited(invocation, as_yaml(now), kind.read)
 
     def confirmed(now: W, after: W) -> None:
-        confirm(invocation, difference(as_yaml(now), as_yaml(after)), yes=yes)
+        confirm(
+            invocation, difference(as_yaml(now), as_yaml(after)), no_confirm=no_confirm
+        )
 
     async def changed() -> D | None:
         async with invocation.console() as console:
@@ -486,9 +500,13 @@ def _edit[S: Item, D: EditableDetails, W: WriteModel](  # noqa: PLR0913 - the op
 
 
 def _delete[S: Item, D: EditableDetails, W: WriteModel](
-    invocation: Invocation, kind: EditableKind[S, D, W], reference: str, *, yes: bool
+    invocation: Invocation,
+    kind: EditableKind[S, D, W],
+    reference: str,
+    *,
+    no_confirm: bool,
 ) -> None:
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
 
     async def deleted() -> D:
         async with invocation.console() as console:
@@ -498,7 +516,7 @@ def _delete[S: Item, D: EditableDetails, W: WriteModel](
 
             def confirmed(shown: D) -> None:
                 _confirm_deletion(
-                    invocation, kind, item=shown, warning=warning, yes=yes
+                    invocation, kind, item=shown, warning=warning, no_confirm=no_confirm
                 )
 
             async def delete(item: D) -> D:
@@ -519,9 +537,9 @@ def _move[S: Item, D: EditableDetails, W: WriteModel, O, T](
     reference: str,
     *,
     placement: Placement[str],
-    yes: bool,
+    no_confirm: bool,
 ) -> None:
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
 
     async def moved() -> Listed[S] | None:
         async with invocation.console() as console:
@@ -538,7 +556,11 @@ def _move[S: Item, D: EditableDetails, W: WriteModel, O, T](
                 return _lines(kind.places(order), named)
 
             def confirmed(now: O, then: O) -> None:
-                confirm(invocation, difference(shown(now), shown(then)), yes=yes)
+                confirm(
+                    invocation,
+                    difference(shown(now), shown(then)),
+                    no_confirm=no_confirm,
+                )
 
             changed = await changes.reorder(
                 await kind.order_of(console, moving),
@@ -574,17 +596,17 @@ def _confirm_deletion[S: Item, D: EditableDetails, W: WriteModel](
     *,
     item: D,
     warning: str | None,
-    yes: bool,
+    no_confirm: bool,
 ) -> None:
     """Show what will be deleted, and go on only when the user types its
-    name, or ``--yes`` confirmed it."""
+    name, or ``--no-confirm`` says not to ask."""
     shown = f"The {kind.noun} {kind.identified(item)} will be deleted."
     confirm_by_typing(
         invocation,
         shown if warning is None else f"{shown}\n{warning}",
         asked=f"Type the {kind.noun}'s {kind.reference} to delete it",
         expected=kind.name(item),
-        yes=yes,
+        no_confirm=no_confirm,
     )
 
 

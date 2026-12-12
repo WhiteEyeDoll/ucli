@@ -20,27 +20,27 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli sites list` | Lists the console's sites |
 | `ucli networks list [--filter EXPR] [--limit N]` | Lists a site's networks |
 | `ucli networks get NETWORK` | Shows one network in full |
-| `ucli networks create [-f FILE] [--yes]` | Creates a network from a file, or interactively |
-| `ucli networks edit NETWORK [-f FILE \| --set FIELD=VALUE ...] [--yes]` | Changes a network in the editor, from a file, or field by field |
-| `ucli networks delete NETWORK [--yes]` | Deletes a network |
+| `ucli networks create [-f FILE] [--no-confirm]` | Creates a network from a file, or interactively |
+| `ucli networks edit NETWORK [-f FILE \| --set FIELD=VALUE ...] [--no-confirm]` | Changes a network in the editor, from a file, or field by field |
+| `ucli networks delete NETWORK [--no-confirm]` | Deletes a network |
 | `ucli networks references NETWORK` | Shows what refers to a network, such as WiFi broadcasts |
 | `ucli dns-policies list`, `get`, `create`, `edit`, `delete` | The same, for a site's DNS policies: the records its gateway answers, and the domains it forwards |
 | `ucli traffic-matching-lists list`, `get`, `create`, `edit`, `delete` | The same, for a site's lists of ports and addresses, which rules match traffic against |
 | `ucli acl-rules list`, `get`, `create`, `edit`, `delete` | The same, for what a site's switches let through, or block, by IPv4 address, network, and port, or by MAC address |
 | `ucli firewall-zones list`, `get`, `create`, `edit`, `delete` | The same, for the groups of a site's gateway networks that firewall policies allow or block traffic between; a system-defined zone that is not configurable is refused before anything is sent |
 | `ucli firewall-policies list`, `get`, `create`, `edit`, `delete` | The same, for what a site's gateway allows or blocks between firewall zones, listed with their zones' names; an edit of a policy the console derives is refused before anything is sent |
-| `ucli acl-rules move RULE --before RULE \| --after RULE [--yes]` | Moves an ACL rule just before or after another, showing the order before and after as a diff to confirm, and lists the rules in their new order |
-| `ucli firewall-policies move POLICY --before PLACE \| --after PLACE [--yes]` | The same, for a policy among those between the same two zones; a place is a policy, or `system-defined` for the system-defined policies, which a policy may be moved past |
-| `ucli firewall-policies logging POLICY [--syslog\|--no-syslog] [--flows\|--no-flows] [--yes]` | Patches only whether a policy logs what it matches to syslog, and reports it in Insights Flows, once confirmed; a derived policy is refused before asking, and Network 10.6 refuses flows |
+| `ucli acl-rules move RULE --before RULE \| --after RULE [--no-confirm]` | Moves an ACL rule just before or after another, showing the order before and after as a diff to confirm, and lists the rules in their new order |
+| `ucli firewall-policies move POLICY --before PLACE \| --after PLACE [--no-confirm]` | The same, for a policy among those between the same two zones; a place is a policy, or `system-defined` for the system-defined policies, which a policy may be moved past |
+| `ucli firewall-policies logging POLICY [--syslog\|--no-syslog] [--flows\|--no-flows] [--no-confirm]` | Patches only whether a policy logs what it matches to syslog, and reports it in Insights Flows, once confirmed; a derived policy is refused before asking, and Network 10.6 refuses flows |
 | `ucli devices list`, `get`, `statistics` | Lists a site's adopted devices, and shows one in full, with its ports and radios as tables, or its latest statistics, such as its uptime, load, and uplink rates |
-| `ucli devices adopt MAC-ADDRESS [--ignore-device-limit] [--yes]` | Adopts a device pending adoption into the site, once confirmed, and says its state, which is ADOPTING for a while; refuses, before asking, a device the site may not adopt |
-| `ucli devices restart DEVICE [--yes]` | Restarts a device, once confirmed |
-| `ucli devices remove DEVICE [--yes]` | Removes a device from the site, which resets one that is online to factory defaults, once its name is typed, as for `delete` |
-| `ucli devices power-cycle DEVICE PORT [--yes]` | Cuts a port's PoE power and restores it, restarting what it powers, once confirmed; the console refuses a port without PoE |
+| `ucli devices adopt MAC-ADDRESS [--ignore-device-limit] [--no-confirm]` | Adopts a device pending adoption into the site, once confirmed, and says its state, which is ADOPTING for a while; refuses, before asking, a device the site may not adopt |
+| `ucli devices restart DEVICE [--no-confirm]` | Restarts a device, once confirmed |
+| `ucli devices remove DEVICE [--no-confirm]` | Removes a device from the site, which resets one that is online to factory defaults, once its name is typed, as for `delete` |
+| `ucli devices power-cycle DEVICE PORT [--no-confirm]` | Cuts a port's PoE power and restores it, restarting what it powers, once confirmed; the console refuses a port without PoE |
 | `ucli device-tags list`, `radius-profiles list`, `vpn-servers list`, `site-to-site-vpn-tunnels list`, `wans list` | Lists a site's device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs, which the API has no get of; WANs cannot be filtered |
 | `ucli countries list`, `dpi-applications list`, `dpi-categories list` | Lists the console's countries, whose codes a firewall policy's regions are, and the applications and categories of applications its deep packet inspection recognises, whose IDs a policy's traffic filters name |
 | `ucli clients list`, `get` | Lists the clients connected to a site, and shows one in full; a client is named by its MAC address, as the API cannot filter clients by name |
-| `ucli clients authorize-guest CLIENT [--time-limit-minutes N] [--data-usage-limit-mbytes N] [--rx-rate-limit-kbps N] [--tx-rate-limit-kbps N] [--yes]`, `unauthorize-guest CLIENT [--yes]` | Authorizes a guest with new limits, replacing any authorization it has, or unauthorizes and disconnects it, once confirmed, and shows the authorization granted or revoked |
+| `ucli clients authorize-guest CLIENT [--time-limit-minutes N] [--data-usage-limit-mbytes N] [--rx-rate-limit-kbps N] [--tx-rate-limit-kbps N] [--no-confirm]`, `unauthorize-guest CLIENT [--no-confirm]` | Authorizes a guest with new limits, replacing any authorization it has, or unauthorizes and disconnects it, once confirmed, and shows the authorization granted or revoked |
 | `ucli pending-devices list` | Lists the devices the console sees pending adoption, by their MAC addresses |
 | `ucli lags list`, `get`, `mc-lag-domains list`, `get`, `switch-stacks list`, `get` | Lists a site's link aggregation groups (LAGs), MC-LAG domains, and switch stacks, naming their switches by device name, and shows one in full; a LAG has no name, so `get` takes its ID |
 
@@ -94,7 +94,7 @@ Nothing that changes a network is sent without confirmation:
 
 - **Create and edit** show what will change, as a diff of the YAML for an edit, and ask `Apply? [y/N]`.
 - **Delete** shows the network and what refers to it, and asks the user to type its name, since deleting a network can cut devices off.
-- **`--yes`** gives the confirmation in advance, for scripts. Without a terminal, a change without `--yes` is refused before anything is sent.
+- **`--no-confirm`** makes the change without asking, for scripts; what it does is still shown. Without a terminal, a change without `--no-confirm` is refused before anything is sent.
 
 ## Output
 

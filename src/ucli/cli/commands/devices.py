@@ -22,7 +22,7 @@ from ucli.cli.editing import confirm, confirm_by_typing, require_confirmation
 from ucli.cli.invocation import Invocation, current
 from ucli.cli.output import Table, View, flatten, show, text
 from ucli.cli.resources import (
-    YES_OPTION,
+    NO_CONFIRM_OPTION,
     ListingKind,
     ReadableKind,
     act_on,
@@ -182,7 +182,7 @@ def adopt(
         bool,
         typer.Option(help="Adopt it even if the site has as many devices as it may."),
     ] = False,
-    yes: Annotated[bool, YES_OPTION] = False,
+    no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
 ) -> None:
     """Adopt a device pending adoption into the site."""
     try:
@@ -195,14 +195,14 @@ def adopt(
             "such as 00:00:5e:00:53:21."
         ) from None
     invocation = current(context)
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
 
     def confirmed(shown: PendingDevice) -> None:
         confirm(
             invocation,
             f"The {shown.model} at {shown.ip_address}, "
             f"{shown.mac_address}, will be adopted into the site.",
-            yes=yes,
+            no_confirm=no_confirm,
         )
 
     async def adopted() -> Device:
@@ -229,7 +229,7 @@ def restart(
     context: typer.Context,
     device: Annotated[str, DEVICES.argument()],
     *,
-    yes: Annotated[bool, YES_OPTION] = False,
+    no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
 ) -> None:
     """Restart a device; it is offline until it is back."""
 
@@ -237,7 +237,7 @@ def restart(
         confirm(
             invocation,
             f"The device '{shown.name}' will restart, and be offline until it is back.",
-            yes=yes,
+            no_confirm=no_confirm,
         )
 
     shown = _change(
@@ -247,7 +247,7 @@ def restart(
             shown.id, action=DeviceRestart(action="RESTART")
         ),
         confirmed=confirmed,
-        yes=yes,
+        no_confirm=no_confirm,
     )
     typer.echo(f"Restarting the device '{shown.name}'.", err=True)
 
@@ -257,7 +257,7 @@ def remove(
     context: typer.Context,
     device: Annotated[str, DEVICES.argument()],
     *,
-    yes: Annotated[bool, YES_OPTION] = False,
+    no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
 ) -> None:
     """Remove a device from the site; one that is online is reset to factory
     defaults."""
@@ -269,7 +269,7 @@ def remove(
             "from the site and, if it is online, reset to factory defaults.",
             asked="Type the device's name to remove it",
             expected=shown.name,
-            yes=yes,
+            no_confirm=no_confirm,
         )
 
     shown = _change(
@@ -277,7 +277,7 @@ def remove(
         device,
         lambda devices, shown: devices.remove(shown.id),
         confirmed=confirmed,
-        yes=yes,
+        no_confirm=no_confirm,
     )
     typer.echo(f"Removed the device '{shown.name}'.", err=True)
 
@@ -290,7 +290,7 @@ def power_cycle(
         int, typer.Argument(min=1, help="The port's index, as `get` shows it.")
     ],
     *,
-    yes: Annotated[bool, YES_OPTION] = False,
+    no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
 ) -> None:
     """Cut a port's PoE power and restore it, restarting what it powers."""
 
@@ -299,7 +299,7 @@ def power_cycle(
             invocation,
             f"Port {port} of the device '{shown.name}' will lose its PoE power for "
             "a moment, and what it powers will restart.",
-            yes=yes,
+            no_confirm=no_confirm,
         )
 
     shown = _change(
@@ -309,7 +309,7 @@ def power_cycle(
             shown.id, port, action=PortPowerCycle(action="POWER_CYCLE")
         ),
         confirmed=confirmed,
-        yes=yes,
+        no_confirm=no_confirm,
     )
     typer.echo(f"Power-cycled port {port} of the device '{shown.name}'.", err=True)
 
@@ -320,12 +320,12 @@ def _change(
     change: Callable[[Devices, Device], Awaitable[None]],
     *,
     confirmed: Callable[[Invocation, Device], None],
-    yes: bool,
+    no_confirm: bool,
 ) -> Device:
     """Make ``change`` to the device ``reference`` names, once ``confirmed``
     lets it through after showing the device; the device as it was."""
     invocation = current(context)
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
 
     async def changed(devices: Devices, shown: Device) -> Device:
         await change(devices, shown)

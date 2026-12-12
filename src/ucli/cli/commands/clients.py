@@ -18,7 +18,7 @@ from ucli.application.documents import document
 from ucli.cli.editing import confirm, require_confirmation
 from ucli.cli.invocation import Invocation, current
 from ucli.cli.output import flatten, show, text
-from ucli.cli.resources import YES_OPTION, ReadableKind, act_on, add_reading
+from ucli.cli.resources import NO_CONFIRM_OPTION, ReadableKind, act_on, add_reading
 from ucli.errors import InputError
 from ucli.models import problems
 from ucli.resources.clients import (
@@ -103,7 +103,7 @@ def authorize_guest(  # noqa: PLR0913 - one parameter per option
         int | None,
         typer.Option(help="The upload rate limit, in kilobits per second."),
     ] = None,
-    yes: Annotated[bool, YES_OPTION] = False,
+    no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
 ) -> None:
     """Authorize a guest, replacing any authorization it has, and reset its
     traffic counters."""
@@ -126,7 +126,7 @@ def authorize_guest(  # noqa: PLR0913 - one parameter per option
             f"The client '{shown.name}' will be authorized as a "
             "guest, replacing any authorization it has."
         ),
-        yes=yes,
+        no_confirm=no_confirm,
     )
 
 
@@ -135,7 +135,7 @@ def unauthorize_guest(
     context: typer.Context,
     client: Annotated[str, CLIENTS.argument()],
     *,
-    yes: Annotated[bool, YES_OPTION] = False,
+    no_confirm: Annotated[bool, NO_CONFIRM_OPTION] = False,
 ) -> None:
     """Unauthorize a guest, and disconnect it."""
     _act(
@@ -146,7 +146,7 @@ def unauthorize_guest(
             f"The client '{shown.name}' will lose its guest "
             "authorization and be disconnected."
         ),
-        yes=yes,
+        no_confirm=no_confirm,
     )
 
 
@@ -156,16 +156,18 @@ def _act(
     action: ClientAction,
     *,
     warning: Callable[[Client], str],
-    yes: bool,
+    no_confirm: bool,
 ) -> None:
     """Have the client ``reference`` names take ``action``, once confirmed
     after ``warning`` says what it does to the client; show what it did."""
-    require_confirmation(invocation, yes=yes)
+    require_confirmation(invocation, no_confirm=no_confirm)
     result = act_on(
         invocation,
         reference,
         lambda clients, shown: clients.act(shown.id, action=action),
         opened=CLIENTS.opened,
-        confirmed=lambda shown: confirm(invocation, warning(shown), yes=yes),
+        confirmed=lambda shown: confirm(
+            invocation, warning(shown), no_confirm=no_confirm
+        ),
     )
     show(invocation.output, document(result), flatten(document(result)))

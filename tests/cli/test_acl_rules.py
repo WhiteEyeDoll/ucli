@@ -93,7 +93,7 @@ def test_move_to_where_it_is_sends_nothing(ucli: Ucli, api: FakeApi):
 )
 @pytest.mark.usefixtures("ids")
 def test_move_takes_one_side(ucli: Ucli, api: FakeApi, options: list[str]):
-    result = ucli("acl-rules", "move", "allow all", *options, "--yes")
+    result = ucli("acl-rules", "move", "allow all", *options, "--no-confirm")
     assert result.exit_code != 0
     assert "Give either --before or --after." in result.stderr
     assert api.requests == []

@@ -100,12 +100,12 @@ def test_power_cycle_with_nobody_to_confirm_is_refused_before_connecting(
     result = ucli("devices", "power-cycle", "Switch", "2")
 
     assert result.exit_code == 2
-    assert "give --yes" in result.stderr
+    assert "give --no-confirm" in result.stderr
     assert api.requests == []
 
 
 def test_power_cycle_of_a_port_without_poe_shows_the_consoles_refusal(ucli: Ucli):
-    result = ucli("devices", "power-cycle", "Switch", "1", "--yes")
+    result = ucli("devices", "power-cycle", "Switch", "1", "--no-confirm")
 
     assert result.exit_code != 0
     assert "Port does not support PoE (api.device.port.poe-not-supported)" in (

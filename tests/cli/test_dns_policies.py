@@ -33,7 +33,7 @@ def test_get_by_domain_prints_what_create_reads(
     assert shown.exit_code == 0, shown.output
     assert yaml.safe_load(shown.stdout)["id"] == nas
     terminal.stdin = shown.stdout
-    created = ucli("dns-policies", "create", "-f", "-", "--yes")
+    created = ucli("dns-policies", "create", "-f", "-", "--no-confirm")
     assert created.exit_code == 0, created.output
     assert json.loads(api.requests[-1].content) == a_record(
         "nas.example.com", "192.0.2.10"
@@ -76,7 +76,7 @@ def test_create_in_the_editor_from_the_template_of_a_type(
 def test_edit_field_by_field(ucli: Ucli, api: FakeApi, nas: str):
     result = ucli(
         "dns-policies", "edit", "nas.example.com",
-        "--set", "ipv4Address=192.0.2.20", "--yes",
+        "--set", "ipv4Address=192.0.2.20", "--no-confirm",
     )  # fmt: skip
     assert result.exit_code == 0, result.output
     assert "-ipv4Address: 192.0.2.10\n+ipv4Address: 192.0.2.20\n" in result.stderr

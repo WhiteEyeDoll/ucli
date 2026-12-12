@@ -70,11 +70,13 @@ def test_a_script_adds_a_profile_and_changes_a_network(
     assert refused.returncode == 2
     assert json.loads(refused.stdout)["error"]["code"] == "confirmation_required"
 
-    succeeded(ucli("networks", "create", "-f", "-", "--yes", stdin=created))
+    succeeded(ucli("networks", "create", "-f", "-", "--no-confirm", stdin=created))
     shown = yaml.safe_load(succeeded(ucli("-o", "yaml", "networks", "get", network)))
     assert (shown["name"], shown["vlanId"]) == (network, vlan)
 
-    succeeded(ucli("networks", "edit", network, "--set", "enabled=false", "--yes"))
+    succeeded(
+        ucli("networks", "edit", network, "--set", "enabled=false", "--no-confirm")
+    )
     listed = json.loads(
         succeeded(
             ucli("-o", "json", "networks", "list", "--filter", f"name.eq('{network}')")
@@ -82,7 +84,7 @@ def test_a_script_adds_a_profile_and_changes_a_network(
     )
     assert [entry["enabled"] for entry in listed] == [False]
 
-    succeeded(ucli("networks", "delete", network, "--yes"))
+    succeeded(ucli("networks", "delete", network, "--no-confirm"))
     gone = ucli("networks", "get", network)
     assert gone.returncode == 1
     assert gone.stderr.startswith("error[not_found]:")
