@@ -8,13 +8,15 @@ an ``EditableKind``, or an ``OrderedKind``, and ``add_listing``,
 the commands.
 Each follows *parse options, resolve what they refer to, act, render*. A
 change is confirmed before it is sent, and refused before anything is sent
-when nobody is there to confirm it and ``--yes`` did not.
+when nobody is there to confirm it and ``--yes`` did not. ``act_on`` gives a
+command of a resource's own that acts on one item, such as restarting a
+device, the same steps.
 """
 
 import asyncio
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Mapping, Sequence
-from typing import Annotated
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from typing import Annotated, Any
 from uuid import UUID
 
 import typer
@@ -370,6 +372,35 @@ async def listed[S: Entry](
 def show_list[S: Entry](invocation: Invocation, shown: Listed[S]) -> None:
     """Print ``shown``."""
     show(invocation.output, [document(item) for item in shown.items], shown.table)
+
+
+def act_on[R: Detailed[Any, Any], D, T](
+    invocation: Invocation,
+    reference: str,
+    action: Callable[[R, D], Awaitable[T]],
+    *,
+    opened: Callable[[Console], Awaitable[R]],
+    confirmed: Callable[[D], None],
+) -> T:
+    """Have ``action`` act on the item ``reference`` names, of what
+    ``opened`` opens, once ``confirmed`` lets it through after showing the
+    item as it is now; what ``action`` gives.
+
+    The caller has called ``require_confirmation`` first, before anything is
+    sent.
+    """
+
+    async def acted() -> T:
+        async with invocation.console() as console:
+            resource = await opened(console)
+            item_id = await resource.resolve(reference)
+            return await changes.act(
+                lambda: resource.get(item_id),
+                lambda item: action(resource, item),
+                confirm=confirmed,
+            )
+
+    return asyncio.run(acted())
 
 
 def _list[S: Entry](

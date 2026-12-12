@@ -354,11 +354,21 @@ class PendingDevices(Listing[PendingDevice]):
             page=TypeAdapter(Page[PendingDevice]),
         )
 
-    async def find(self, mac_address: MacAddress) -> PendingDevice:
-        """The device pending adoption whose MAC address is ``mac_address``."""
-        found = await self.list(where=field("macAddress").eq(mac_address))
+    async def find(
+        self, mac_address: MacAddress, /, *, site_id: SiteId
+    ) -> PendingDevice:
+        """The device pending adoption whose MAC address is ``mac_address``,
+        if the site ``site_id`` may adopt it."""
+        # The console keeps a MAC address in lower case, and its filter
+        # matches case exactly (mac-address-filter-case).
+        found = await self.list(where=field("macAddress").eq(mac_address.lower()))
         if not found:
             raise NotFoundError(
                 f"No device pending adoption has the MAC address '{mac_address}'."
+            )
+        if site_id not in found[0].adoption_target_site_ids:
+            raise NotFoundError(
+                f"The device pending adoption with the MAC address '{mac_address}' "
+                "is not one the site may adopt."
             )
         return found[0]

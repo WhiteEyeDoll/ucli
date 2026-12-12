@@ -6,7 +6,6 @@ own is here: its columns, that a MAC address names one, and the guest
 actions, whose results are shown as the console answers them.
 """
 
-import asyncio
 from collections.abc import Callable, Mapping
 from typing import Annotated
 from uuid import UUID
@@ -14,20 +13,18 @@ from uuid import UUID
 import typer
 from pydantic import ValidationError
 
-from ucli.application import changes
 from ucli.application.console import Console
 from ucli.application.documents import document
 from ucli.cli.editing import confirm, require_confirmation
 from ucli.cli.invocation import Invocation, current
 from ucli.cli.output import flatten, show, text
-from ucli.cli.resources import YES_OPTION, ReadableKind, add_reading
+from ucli.cli.resources import YES_OPTION, ReadableKind, act_on, add_reading
 from ucli.errors import InputError
 from ucli.models import problems
 from ucli.resources.clients import (
     AuthorizeGuestAccess,
     Client,
     ClientAction,
-    ClientActionResult,
     Clients,
     DefaultAccess,
     GuestAccess,
@@ -164,16 +161,11 @@ def _act(
     """Have the client ``reference`` names take ``action``, once confirmed
     after ``warning`` says what it does to the client; show what it did."""
     require_confirmation(invocation, yes=yes)
-
-    async def acted() -> ClientActionResult:
-        async with invocation.console() as console:
-            clients = await console.clients()
-            client_id = await clients.resolve(reference)
-            return await changes.act(
-                lambda: clients.get(client_id),
-                lambda _: clients.act(client_id, action=action),
-                confirm=lambda shown: confirm(invocation, warning(shown), yes=yes),
-            )
-
-    result = asyncio.run(acted())
+    result = act_on(
+        invocation,
+        reference,
+        lambda clients, shown: clients.act(shown.id, action=action),
+        opened=CLIENTS.opened,
+        confirmed=lambda shown: confirm(invocation, warning(shown), yes=yes),
+    )
     show(invocation.output, document(result), flatten(document(result)))

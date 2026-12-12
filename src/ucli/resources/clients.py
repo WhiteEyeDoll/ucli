@@ -222,5 +222,6 @@ class Clients(Detailed[Client, Client]):
         )
 
     def _named(self, name: str) -> Expression:
-        # The API cannot filter clients by name; a MAC address names one.
-        return field("macAddress").eq(name)
+        # The API cannot filter clients by name; a MAC address names one, in
+        # the lower case the console keeps (mac-address-filter-case).
+        return field("macAddress").eq(name.lower())

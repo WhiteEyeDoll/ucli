@@ -1137,11 +1137,14 @@ class FakeApi:
 
     def _adopted(self, request: httpx.Request, site_id: str) -> httpx.Response:
         # The test server's answers, each checked against it: an adopted
-        # device keeps its ID, here numbered, and is named by its model.
+        # device keeps its ID, here numbered, and is named by its model; its
+        # MAC address is taken in either case.
         if site_id not in self._devices.by_site:
             return _missing()
         mac_address = json.loads(request.content)["macAddress"]
-        found = [d for d in self.pending_devices if d["macAddress"] == mac_address]
+        found = [
+            d for d in self.pending_devices if d["macAddress"] == mac_address.lower()
+        ]
         if not found:
             return _error(
                 400,
@@ -1152,7 +1155,7 @@ class FakeApi:
         self.pending_devices.remove(pending)
         device_id = self._devices.add(
             {
-                "macAddress": mac_address,
+                "macAddress": pending["macAddress"],
                 "ipAddress": pending["ipAddress"],
                 "name": pending["model"],
                 "model": pending["model"],

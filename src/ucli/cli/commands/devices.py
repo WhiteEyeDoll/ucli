@@ -1,5 +1,5 @@
 """``ucli devices`` and ``ucli pending-devices``: the devices a site has
-adopted, and those the console sees pending adoption, read only.
+adopted, and those the console sees pending adoption.
 
 The commands come from ``ucli.cli.resources``; what is a device's own is
 here: its columns, its ports and radios, shown as tables of their own,
@@ -13,6 +13,7 @@ from typing import Annotated
 from uuid import UUID
 
 import typer
+from pydantic import ValidationError
 
 from ucli.application import changes
 from ucli.application.console import Console
@@ -24,9 +25,11 @@ from ucli.cli.resources import (
     YES_OPTION,
     ListingKind,
     ReadableKind,
+    act_on,
     add_listing,
     add_reading,
 )
+from ucli.errors import InputError
 from ucli.resources.devices import (
     Device,
     DeviceAdoption,
@@ -182,32 +185,36 @@ def adopt(
     yes: Annotated[bool, YES_OPTION] = False,
 ) -> None:
     """Adopt a device pending adoption into the site."""
+    try:
+        adoption = DeviceAdoption(
+            mac_address=mac_address, ignore_device_limit=ignore_device_limit
+        )
+    except ValidationError:
+        raise InputError(
+            "A MAC address is six pairs of hexadecimal digits apart by colons, "
+            "such as 00:00:5e:00:53:21."
+        ) from None
     invocation = current(context)
     require_confirmation(invocation, yes=yes)
 
+    def confirmed(shown: PendingDevice) -> None:
+        confirm(
+            invocation,
+            f"The {shown.model} at {shown.ip_address}, "
+            f"{shown.mac_address}, will be adopted into the site.",
+            yes=yes,
+        )
+
     async def adopted() -> Device:
         async with invocation.console() as console:
-            pending = console.client.pending_devices
-
-            def confirmed(shown: PendingDevice) -> None:
-                confirm(
-                    invocation,
-                    f"The {shown.model} at {shown.ip_address}, "
-                    f"{shown.mac_address}, will be adopted into the site.",
-                    yes=yes,
-                )
-
-            async def adopt_it(shown: PendingDevice) -> Device:
-                devices = await console.devices()
-                return await devices.adopt(
-                    DeviceAdoption(
-                        mac_address=shown.mac_address,
-                        ignore_device_limit=ignore_device_limit,
-                    )
-                )
-
+            devices = await console.devices()
+            site_id = await console.site_id()
             return await changes.act(
-                lambda: pending.find(mac_address), adopt_it, confirm=confirmed
+                lambda: console.client.pending_devices.find(
+                    adoption.mac_address, site_id=site_id
+                ),
+                lambda _: devices.adopt(adoption),
+                confirm=confirmed,
             )
 
     device = asyncio.run(adopted())
@@ -236,8 +243,8 @@ def restart(
     shown = _change(
         context,
         device,
-        lambda devices, device_id: devices.act(
-            device_id, action=DeviceRestart(action="RESTART")
+        lambda devices, shown: devices.act(
+            shown.id, action=DeviceRestart(action="RESTART")
         ),
         confirmed=confirmed,
         yes=yes,
@@ -268,7 +275,7 @@ def remove(
     shown = _change(
         context,
         device,
-        lambda devices, device_id: devices.remove(device_id),
+        lambda devices, shown: devices.remove(shown.id),
         confirmed=confirmed,
         yes=yes,
     )
@@ -298,8 +305,8 @@ def power_cycle(
     shown = _change(
         context,
         device,
-        lambda devices, device_id: devices.port_action(
-            device_id, port, action=PortPowerCycle(action="POWER_CYCLE")
+        lambda devices, shown: devices.port_action(
+            shown.id, port, action=PortPowerCycle(action="POWER_CYCLE")
         ),
         confirmed=confirmed,
         yes=yes,
@@ -310,7 +317,7 @@ def power_cycle(
 def _change(
     context: typer.Context,
     reference: str,
-    change: Callable[[Devices, UUID], Awaitable[None]],
+    change: Callable[[Devices, Device], Awaitable[None]],
     *,
     confirmed: Callable[[Invocation, Device], None],
     yes: bool,
@@ -320,22 +327,17 @@ def _change(
     invocation = current(context)
     require_confirmation(invocation, yes=yes)
 
-    async def changed() -> Device:
-        async with invocation.console() as console:
-            devices = await console.devices()
-            device_id = await devices.resolve(reference)
+    async def changed(devices: Devices, shown: Device) -> Device:
+        await change(devices, shown)
+        return shown
 
-            async def make(shown: Device) -> Device:
-                await change(devices, device_id)
-                return shown
-
-            return await changes.act(
-                lambda: devices.get(device_id),
-                make,
-                confirm=lambda shown: confirmed(invocation, shown),
-            )
-
-    return asyncio.run(changed())
+    return act_on(
+        invocation,
+        reference,
+        changed,
+        opened=DEVICES.opened,
+        confirmed=lambda shown: confirmed(invocation, shown),
+    )
 
 
 pending = typer.Typer(

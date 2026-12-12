@@ -132,7 +132,7 @@ async def test_the_console_refuses_a_port_that_cannot_power_cycle(
 async def test_an_adopted_device_leaves_the_pending_ones(
     client: Client, devices: Devices
 ) -> None:
-    pending = await client.pending_devices.find("00:00:5e:00:53:21")
+    pending = await client.pending_devices.find("00:00:5E:00:53:21", site_id=SITE_ID)
 
     adopted = await devices.adopt(
         DeviceAdoption(mac_address=pending.mac_address, ignore_device_limit=False)
@@ -146,7 +146,12 @@ async def test_an_adopted_device_leaves_the_pending_ones(
     assert adopted.unknown_fields() == ()
     assert await devices.get(adopted.id) == adopted
     with pytest.raises(NotFoundError, match="No device pending adoption"):
-        await client.pending_devices.find(pending.mac_address)
+        await client.pending_devices.find(pending.mac_address, site_id=SITE_ID)
+
+
+async def test_a_device_another_site_is_to_adopt_is_not_found(client: Client) -> None:
+    with pytest.raises(NotFoundError, match="not one the site may adopt"):
+        await client.pending_devices.find("00:00:5e:00:53:22", site_id=SITE_ID)
 
 
 async def test_the_console_refuses_to_adopt_a_device_it_does_not_know(

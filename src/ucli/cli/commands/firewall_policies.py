@@ -8,7 +8,6 @@ order ``move`` changes, of the policies between the same two zones, in which
 ``logging``, which patches only a policy's logging.
 """
 
-import asyncio
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Annotated
@@ -17,7 +16,6 @@ from uuid import UUID
 import typer
 from pydantic import TypeAdapter
 
-from ucli.application import changes
 from ucli.application.console import Console
 from ucli.cli.editing import confirm, require_confirmation
 from ucli.cli.invocation import current
@@ -25,6 +23,7 @@ from ucli.cli.output import text
 from ucli.cli.resources import (
     YES_OPTION,
     OrderedKind,
+    act_on,
     add_editing,
     add_moving,
     add_reading,
@@ -170,30 +169,27 @@ def logging(
     invocation = current(context)
     require_confirmation(invocation, yes=yes)
 
-    async def patched() -> FirewallPolicy:
-        async with invocation.console() as console:
-            policies = await console.firewall_policies()
-            policy_id = await policies.resolve(policy)
+    def confirmed(shown: FirewallPolicy) -> None:
+        shown.require_changeable()
+        changed = ", ".join(
+            f"{name} {'on' if on else 'off'}"
+            for name, on in (("syslog logging", syslog), ("flows", flows))
+            if on is not None
+        )
+        described = FIREWALL_POLICIES.identified(shown)
+        confirm(
+            invocation,
+            f"The firewall policy {described} will have {changed}.",
+            yes=yes,
+        )
 
-            def confirmed(shown: FirewallPolicy) -> None:
-                shown.require_changeable()
-                changed = ", ".join(
-                    f"{name} {'on' if on else 'off'}"
-                    for name, on in (("syslog logging", syslog), ("flows", flows))
-                    if on is not None
-                )
-                described = FIREWALL_POLICIES.identified(shown)
-                confirm(
-                    invocation,
-                    f"The firewall policy {described} will have {changed}.",
-                    yes=yes,
-                )
-
-            return await changes.act(
-                lambda: policies.get(policy_id),
-                lambda _: policies.patch(policy_id, patch),
-                confirm=confirmed,
-            )
-
-    described = FIREWALL_POLICIES.identified(asyncio.run(patched()))
+    described = FIREWALL_POLICIES.identified(
+        act_on(
+            invocation,
+            policy,
+            lambda policies, shown: policies.patch(shown.id, patch),
+            opened=FIREWALL_POLICIES.opened,
+            confirmed=confirmed,
+        )
+    )
     typer.echo(f"Changed the logging of the firewall policy {described}.", err=True)

@@ -81,11 +81,9 @@ def require_confirmation(invocation: Invocation, *, yes: bool) -> None:
 def confirm(invocation: Invocation, shown: str, *, yes: bool) -> None:
     """Show ``shown``, what a change will do, and go on only if the user
     applies it, or ``--yes`` did in advance."""
-    typer.echo(shown, err=True, nl=not shown.endswith("\n"))
-    if yes:
-        return
-    require_confirmation(invocation, yes=yes)
-    if not invocation.runtime.terminal.confirm("Apply"):
+    if _asking(invocation, shown, yes=yes) and not (
+        invocation.runtime.terminal.confirm("Apply")
+    ):
         raise UcliError("Nothing was changed.", code="cancelled")
 
 
@@ -95,9 +93,15 @@ def confirm_by_typing(
     """Show ``shown``, what a change that cannot be undone will do, and go
     on only if the user, ``asked``, types ``expected``, such as the item's
     name, or ``--yes`` confirmed it in advance."""
-    typer.echo(shown, err=True)
-    if yes:
-        return
-    require_confirmation(invocation, yes=yes)
-    if invocation.runtime.terminal.prompt(asked) != expected:
+    if _asking(invocation, shown, yes=yes) and (
+        invocation.runtime.terminal.prompt(asked) != expected
+    ):
         raise UcliError("That did not match; nothing was changed.", code="cancelled")
+
+
+def _asking(invocation: Invocation, shown: str, *, yes: bool) -> bool:
+    """Show ``shown``; whether the user is still to be asked: not when
+    ``--yes`` confirmed in advance, and never when nobody is there."""
+    typer.echo(shown, err=True, nl=not shown.endswith("\n"))
+    require_confirmation(invocation, yes=yes)
+    return not yes

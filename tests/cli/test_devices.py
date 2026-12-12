@@ -118,7 +118,7 @@ def test_adopt_shows_the_pending_device_first(
 ):
     terminal.confirmations = [True]
 
-    result = ucli("devices", "adopt", "00:00:5e:00:53:21")
+    result = ucli("devices", "adopt", "00:00:5E:00:53:21")
 
     assert result.exit_code == 0, result.output
     assert "The U7 Pro at 192.0.2.21, 00:00:5e:00:53:21, will be adopted" in (
@@ -129,13 +129,21 @@ def test_adopt_shows_the_pending_device_first(
     assert posts(api)[-1].endswith("/devices")
 
 
-def test_adopt_of_a_device_not_pending_asks_nothing(
-    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+@pytest.mark.parametrize(
+    ("mac_address", "refusal"),
+    [
+        ("00:00:5e:00:53:99", "No device pending adoption has the MAC address"),
+        ("00:00:5e:00:53:22", "is not one the site may adopt"),
+        ("00-00-5e-00-53-21", "A MAC address is six pairs"),
+    ],
+)
+def test_adopt_of_a_device_the_site_cannot_adopt_asks_nothing(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal, mac_address, refusal
 ):
-    result = ucli("devices", "adopt", "00:00:5e:00:53:99")
+    result = ucli("devices", "adopt", mac_address)
 
     assert result.exit_code != 0
-    assert "No device pending adoption has the MAC address" in result.stderr
+    assert refusal in result.stderr
     assert terminal.asked == []
     assert posts(api) == []
 

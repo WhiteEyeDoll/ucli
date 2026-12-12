@@ -5,7 +5,7 @@ refusals of a power cycle of a port that has no PoE; the emulated switch has
 none, so no power cycle is sent that would succeed."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 import pytest
@@ -112,55 +112,73 @@ async def test_the_switch_is_restarted_removed_and_adopted_again(
     client: Client, devices: Devices, server: ServerState
 ):
     switch = await devices.get(UUID(server.switch_id))
+    site_id = UUID(server.site_id)
+    uptime = (await devices.statistics(switch.id)).uptime_sec
+    assert uptime is not None
     try:
         await devices.act(switch.id, action=DeviceRestart(action="RESTART"))
-        await _until(lambda state: state != "ONLINE", devices, switch.id)
-        await _until(lambda state: state == "ONLINE", devices, switch.id)
+        await _until(lambda: _restarted(devices, switch.id, uptime=uptime))
 
         await devices.remove(switch.id)
-        pending = await _pending(client.pending_devices, switch.mac_address)
+        pending = await _pending(client.pending_devices, switch.mac_address, site_id)
         adopted = await devices.adopt(
             DeviceAdoption(mac_address=switch.mac_address, ignore_device_limit=False)
         )
+        assert adopted.id == switch.id
     finally:
-        await _adopted(client, devices, switch.mac_address)
-        await _until(lambda state: state == "ONLINE", devices, switch.id)
+        await _until(lambda: _online(client, devices, switch.mac_address, site_id))
 
     assert pending.unknown_fields() == ()
     assert pending.state == "PENDING_ADOPTION"
     assert adopted.unknown_fields() == ()
-    assert adopted.id == switch.id
 
 
-async def _until(
-    reached: Callable[[str], bool], devices: Devices, device_id: UUID
-) -> None:
-    """Wait until the state of the device ``device_id`` is ``reached``; the
-    emulated switch takes about 20 s to restart and 30 s to be adopted."""
+async def _until(reached: Callable[[], Awaitable[bool]]) -> None:
+    """Wait until ``reached``; the emulated switch takes about 20 s to
+    restart and 30 s to be adopted."""
     async with asyncio.timeout(180):
         # No event signals the server's state, so it is polled.
-        while not reached((await devices.get(device_id)).state):  # noqa: ASYNC110
+        while not await reached():  # noqa: ASYNC110
             await asyncio.sleep(2)
 
 
-async def _pending(pending: PendingDevices, mac_address: str) -> PendingDevice:
+async def _restarted(devices: Devices, device_id: UUID, *, uptime: int) -> bool:
+    """Whether the device ``device_id`` is online again, up for less than
+    ``uptime`` seconds, its uptime before the restart; a restart too short to
+    see the device offline still resets its uptime."""
+    statistics = await devices.statistics(device_id)
+    return (await devices.get(device_id)).state == "ONLINE" and (
+        statistics.uptime_sec is not None and statistics.uptime_sec < uptime
+    )
+
+
+async def _pending(
+    pending: PendingDevices, mac_address: str, site_id: UUID
+) -> PendingDevice:
     """The device ``mac_address`` once it is pending adoption, which a
     removed device is after its reset, about 12 s."""
     async with asyncio.timeout(120):
         while True:
             try:
-                return await pending.find(mac_address)
+                return await pending.find(mac_address, site_id=site_id)
             except NotFoundError:
                 await asyncio.sleep(2)
 
 
-async def _adopted(client: Client, devices: Devices, mac_address: str) -> None:
-    """Adopt the device ``mac_address`` again if a failed test left it
-    removed, so the tests after it find it as ``up`` left it."""
-    adopted = await devices.list(where=field("macAddress").eq(mac_address))
-    if adopted:
-        return
-    await _pending(client.pending_devices, mac_address)
+async def _online(
+    client: Client, devices: Devices, mac_address: str, site_id: UUID
+) -> bool:
+    """Whether the device ``mac_address`` is online, found by its MAC address
+    whatever its ID; one a failed test left pending adoption is adopted
+    again, so the tests after it find it as ``up`` left it."""
+    found = await devices.list(where=field("macAddress").eq(mac_address))
+    if found:
+        return found[0].state == "ONLINE"
+    try:
+        await client.pending_devices.find(mac_address, site_id=site_id)
+    except NotFoundError:
+        return False
     await devices.adopt(
         DeviceAdoption(mac_address=mac_address, ignore_device_limit=False)
     )
+    return False

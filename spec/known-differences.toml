@@ -258,3 +258,19 @@ clients' details it does not extend Client details, and so does not declare
 the type it is chosen by."""
 evidence = "The specification itself; the test server has no clients."
 handling = "ucli.resources.clients.TeleportClient declares the type, as every other client does."
+
+[mac-address-filter-case]
+kind = "behaviour"
+schema = "Device pending adoption"
+field = "macAddress"
+behaviour = """
+The console keeps a MAC address in lower case, and a filter on macAddress
+matches its case exactly: 00:27:22:E0:00:02 finds nothing where
+00:27:22:e0:00:02 finds the device, for the devices a site has adopted and
+those pending adoption alike. Adopting a device takes its MAC address in
+either case."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli.resources.devices.PendingDevices.find and the name ucli.resources.clients
+looks a client up by filter for a MAC address in lower case. The test server
+has no clients, so the clients' filter is assumed to match as the devices' do."""

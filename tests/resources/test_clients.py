@@ -56,7 +56,7 @@ async def test_a_guests_details_hold_its_authorization(clients: Clients) -> None
 async def test_a_client_is_found_by_its_mac_address(
     clients: Clients, api: FakeApi
 ) -> None:
-    found = await clients.find("00:00:5e:00:53:52")
+    found = await clients.find("00:00:5E:00:53:52")
 
     assert found.name == "laptop"
     filtered = api.requests[-1].url.params["filter"]
