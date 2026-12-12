@@ -1,0 +1,9 @@
+exit code: 0
+--- stdout ---
+NAME           TYPE      ACCESS              IP ADDRESS    MAC ADDRESS        ID
+lobby-pc       WIRED     GUEST (authorized)  192.0.2.50    00:00:5e:00:53:50  00000000-0000-4000-8000-000000000101
+visitor-phone  WIRELESS  GUEST               192.0.2.51    00:00:5e:00:53:51  00000000-0000-4000-8000-000000000102
+laptop         WIRELESS  DEFAULT             2001:db8::52  00:00:5e:00:53:52  00000000-0000-4000-8000-000000000103
+road-warrior   VPN       DEFAULT             192.0.2.200                      00000000-0000-4000-8000-000000000104
+teleport-1     TELEPORT  DEFAULT                                              00000000-0000-4000-8000-000000000105
+--- stderr ---

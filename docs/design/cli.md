@@ -35,6 +35,8 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli devices power-cycle DEVICE PORT [--yes]` | Cuts a port's PoE power and restores it, restarting what it powers, once confirmed; the console refuses a port without PoE |
 | `ucli device-tags list`, `radius-profiles list`, `vpn-servers list`, `site-to-site-vpn-tunnels list`, `wans list` | Lists a site's device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs, which the API has no get of; WANs cannot be filtered |
 | `ucli countries list`, `dpi-applications list`, `dpi-categories list` | Lists the console's countries, whose codes a firewall policy's regions are, and the applications and categories of applications its deep packet inspection recognises, whose IDs a policy's traffic filters name |
+| `ucli clients list`, `get` | Lists the clients connected to a site, and shows one in full; a client is named by its MAC address, as the API cannot filter clients by name |
+| `ucli clients authorize-guest CLIENT [--time-limit-minutes N] [--data-usage-limit-mbytes N] [--rx-rate-limit-kbps N] [--tx-rate-limit-kbps N] [--yes]`, `unauthorize-guest CLIENT [--yes]` | Authorizes a guest with new limits, replacing any authorization it has, or unauthorizes and disconnects it, once confirmed, and shows the authorization granted or revoked |
 | `ucli pending-devices list` | Lists the devices the console sees pending adoption, by their MAC addresses |
 | `ucli lags list`, `get`, `mc-lag-domains list`, `get`, `switch-stacks list`, `get` | Lists a site's link aggregation groups (LAGs), MC-LAG domains, and switch stacks, naming their switches by device name, and shows one in full; a LAG has no name, so `get` takes its ID |
 

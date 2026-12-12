@@ -11,7 +11,12 @@ from tests.support.fake_api import ACL_RULES, SITE_ID, FakeApi, unmanaged
 from ucli.application import changes
 from ucli.client import Client
 from ucli.errors import UcliError
-from ucli.resources.networks import Networks, NetworkWrite, UnmanagedNetworkWrite
+from ucli.resources.networks import (
+    Network,
+    Networks,
+    NetworkWrite,
+    UnmanagedNetworkWrite,
+)
 
 IOT = UnmanagedNetworkWrite(name="iot", enabled=True, vlan_id=30)
 
@@ -81,14 +86,15 @@ async def test_an_action_shows_what_it_acts_on(
 ) -> None:
     shown: list[str] = []
 
+    async def delete(network: Network) -> str:
+        await networks.delete(iot)
+        return network.name
+
     deleted = await changes.act(
-        networks,
-        iot,
-        lambda: networks.delete(iot),
-        confirm=lambda network: shown.append(network.name),
+        networks, iot, delete, confirm=lambda network: shown.append(network.name)
     )
 
-    assert shown == ["iot"] == [deleted.name]
+    assert shown == ["iot"] == [deleted]
     assert writes(api) == ["DELETE"]
 
 
@@ -105,7 +111,7 @@ def _change(networks: Networks, network_id: UUID) -> Awaitable[object]:
 
 def _act(networks: Networks, network_id: UUID) -> Awaitable[object]:
     return changes.act(
-        networks, network_id, lambda: networks.delete(network_id), confirm=refuse
+        networks, network_id, lambda _: networks.delete(network_id), confirm=refuse
     )
 
 

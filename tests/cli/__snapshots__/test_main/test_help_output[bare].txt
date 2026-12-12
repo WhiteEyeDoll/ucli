@@ -27,6 +27,7 @@ exit code: 2
 │ dns-policies              A site's DNS policies.                             │
 │ devices                   The devices a site has adopted.                    │
 │ pending-devices           The devices the console sees pending adoption.     │
+│ clients                   The clients connected to a site.                   │
 │ traffic-matching-lists    A site's lists of ports and addresses, which rules │
 │                           match traffic against.                             │
 │ acl-rules                 What a site's switches let through, or block, in   │

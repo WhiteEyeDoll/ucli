@@ -508,6 +508,61 @@ DEVICE_STATISTICS: Wire = {
 }
 """The latest statistics of every adopted device, as the console shows them."""
 
+_GUEST_SINCE = "2026-01-02T03:00:00Z"
+
+CLIENTS: list[Wire] = [
+    {
+        "type": "WIRED",
+        "name": "lobby-pc",
+        "connectedAt": _GUEST_SINCE,
+        "ipAddress": "192.0.2.50",
+        "macAddress": "00:00:5e:00:53:50",
+        "uplinkDeviceId": "00000000-0000-4000-8000-0000000000d1",
+        "access": {
+            "type": "GUEST",
+            "authorized": True,
+            "authorization": {
+                "authorizationMethod": "VOUCHER",
+                "authorizedAt": _GUEST_SINCE,
+                "expiresAt": "2026-01-02T11:00:00Z",
+                "voucherId": "00000000-0000-4000-8000-0000000000e3",
+                "usage": {
+                    "bytes": 1000,
+                    "durationSec": 60,
+                    "rxBytes": 600,
+                    "txBytes": 400,
+                },
+            },
+        },
+    },
+    {
+        "type": "WIRELESS",
+        "name": "visitor-phone",
+        "connectedAt": _GUEST_SINCE,
+        "ipAddress": "192.0.2.51",
+        "macAddress": "00:00:5e:00:53:51",
+        "uplinkDeviceId": "00000000-0000-4000-8000-0000000000d2",
+        "access": {"type": "GUEST", "authorized": False},
+    },
+    {
+        "type": "WIRELESS",
+        "name": "laptop",
+        "ipAddress": "2001:db8::52",
+        "macAddress": "00:00:5e:00:53:52",
+        "uplinkDeviceId": "00000000-0000-4000-8000-0000000000d2",
+        "access": {"type": "DEFAULT"},
+    },
+    {
+        "type": "VPN",
+        "name": "road-warrior",
+        "ipAddress": "192.0.2.200",
+        "access": {"type": "DEFAULT"},
+    },
+    {"type": "TELEPORT", "name": "teleport-1", "access": {"type": "DEFAULT"}},
+]
+"""A client of each type, and guests authorized and not, as a get shows
+them; the test server has no clients, so these follow the specification."""
+
 COUNTRIES: list[Wire] = [
     {"code": "FI", "name": "Finland"},
     {"code": "SE", "name": "Sweden"},
@@ -930,6 +985,9 @@ class FakeApi:
         self._devices = _Items(
             self.sites, self._numbered, made={}, shown=_device_overview
         )
+        self._clients = _Items(
+            self.sites, self._numbered, made={}, shown=_client_overview
+        )
         self._acl_rules = _Ordered(self.sites, self._numbered, made=user_defined)
         # spec/known-differences.toml: unfiltered-total-count.
         self._firewall_zones = _Items(
@@ -980,6 +1038,10 @@ class FakeApi:
         """Store ``wire`` in the read-only list at ``path`` under the site,
         such as ``wans``; its ID."""
         return self._listed[path].add(wire, str(site_id))
+
+    def add_client(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Connect the client ``wire`` describes, as a get shows it; its ID."""
+        return self._clients.add(wire, str(site_id))
 
     def add_device(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Adopt the device ``wire`` describes, as a get shows it; its ID."""
@@ -1040,6 +1102,8 @@ class FakeApi:
                 "GET",
                 self._statistics,
             ),
+            *self._clients.routes(r"sites/([^/]+)/clients", writable=False),
+            (r"sites/([^/]+)/clients/([^/]+)/actions", "POST", self._client_action),
             (
                 r"sites/([^/]+)/devices/([^/]+)/interfaces/ports/([^/]+)/actions",
                 "POST",
@@ -1089,6 +1153,44 @@ class FakeApi:
             )
         return httpx.Response(200)
 
+    def _client_action(
+        self, request: httpx.Request, site_id: str, client_id: str
+    ) -> httpx.Response:
+        client = self._clients.by_site.get(site_id, {}).get(client_id)
+        if client is None:
+            return _missing()
+        access = client["access"]
+        assert isinstance(access, dict)
+        limits = json.loads(request.content)
+        action = limits.pop("action")
+        # How long decides when it expires; the time is fixed, so what a
+        # command shows stays the same.
+        limits.pop("timeLimitMinutes", None)
+        held = access.get("authorization") if access.get("authorized") else None
+        match action, access["type"], held:
+            case "AUTHORIZE_GUEST_ACCESS", "GUEST", _:
+                granted = {
+                    "authorizationMethod": "API",
+                    "authorizedAt": _GUEST_SINCE,
+                    "expiresAt": "2026-01-02T04:00:00Z",
+                    **limits,
+                }
+                client["access"] = {
+                    "type": "GUEST",
+                    "authorized": True,
+                    "authorization": granted,
+                }
+                answer = {"grantedAuthorization": granted}
+            case "UNAUTHORIZE_GUEST_ACCESS", "GUEST", dict():
+                client["access"] = {"type": "GUEST", "authorized": False}
+                answer = {}
+            case _:
+                # The test server has no clients to show how it refuses.
+                return _error(501, "fake.unknown", "The fake does not know.")
+        if held is not None:
+            answer["revokedAuthorization"] = held
+        return _json({"action": action, **answer})
+
     def _references(
         self, _: httpx.Request, site_id: str, network_id: str
     ) -> httpx.Response:
@@ -1115,6 +1217,14 @@ def _device_overview(wire: Wire) -> Wire:
     assert isinstance(features, dict)
     assert isinstance(interfaces, dict)
     return {**shown, "features": list(features), "interfaces": list(interfaces)}
+
+
+def _client_overview(wire: Wire) -> Wire:
+    """A client as a list shows it: a guest's access without its
+    authorization."""
+    access = wire["access"]
+    assert isinstance(access, dict)
+    return {**wire, "access": {k: v for k, v in access.items() if k != "authorization"}}
 
 
 # What a device's details hold that its overview does not.

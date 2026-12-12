@@ -9,6 +9,7 @@ import typer
 from ucli.application.config import OutputFormat
 from ucli.cli.commands import (
     acl_rules,
+    clients,
     countries,
     device_tags,
     devices,
@@ -56,6 +57,7 @@ app.add_typer(networks.app, name="networks")
 app.add_typer(dns_policies.app, name="dns-policies")
 app.add_typer(devices.app, name="devices")
 app.add_typer(devices.pending, name="pending-devices")
+app.add_typer(clients.app, name="clients")
 app.add_typer(traffic_matching_lists.app, name="traffic-matching-lists")
 app.add_typer(acl_rules.app, name="acl-rules")
 app.add_typer(firewall_zones.app, name="firewall-zones")

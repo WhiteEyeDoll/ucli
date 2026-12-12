@@ -80,20 +80,19 @@ async def change[D, W](
     return await resource.update(resource_id, after)
 
 
-async def act[D](
+async def act[D, R](
     resource: Readable[D],
     resource_id: UUID,
-    action: Callable[[], Awaitable[object]],
+    action: Callable[[D], Awaitable[R]],
     *,
     confirm: Callable[[D], None],
-) -> D:
+) -> R:
     """Do ``action`` to the item ``resource_id``, such as delete it, once
-    ``confirm``, shown the item, lets it through; returns the item as it was
-    before."""
+    ``confirm``, shown the item, lets it through; what ``action``, given the
+    item as it was before, returns."""
     item = await resource.get(resource_id)
     await asyncio.to_thread(confirm, item)
-    await action()
-    return item
+    return await action(item)
 
 
 async def reorder[O](

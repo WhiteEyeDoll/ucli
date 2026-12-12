@@ -1,0 +1,17 @@
+exit code: 0
+--- stdout ---
+action                                    AUTHORIZE_GUEST_ACCESS
+grantedAuthorization.authorizationMethod  API
+grantedAuthorization.authorizedAt         2026-01-02T03:00:00Z
+grantedAuthorization.expiresAt            2026-01-02T04:00:00Z
+grantedAuthorization.rxRateLimitKbps      5000
+revokedAuthorization.authorizationMethod  VOUCHER
+revokedAuthorization.authorizedAt         2026-01-02T03:00:00Z
+revokedAuthorization.expiresAt            2026-01-02T11:00:00Z
+revokedAuthorization.usage.bytes          1000
+revokedAuthorization.usage.durationSec    60
+revokedAuthorization.usage.rxBytes        600
+revokedAuthorization.usage.txBytes        400
+revokedAuthorization.voucherId            00000000-0000-4000-8000-0000000000e3
+--- stderr ---
+The client 'lobby-pc' will be authorized as a guest, replacing any authorization it has.

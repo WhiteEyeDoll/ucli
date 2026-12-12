@@ -8,6 +8,7 @@ from pydantic import SecretStr, TypeAdapter
 
 from ucli.models import Payload
 from ucli.resources.acl_rules import AclRules
+from ucli.resources.clients import Clients
 from ucli.resources.countries import Countries
 from ucli.resources.device_tags import DeviceTags
 from ucli.resources.devices import Devices, PendingDevices
@@ -104,6 +105,10 @@ class Client:
     def firewall_policies(self, site_id: SiteId) -> FirewallPolicies:
         """The firewall policies of the site ``site_id``; this sends nothing."""
         return FirewallPolicies(self._transport, site_id)
+
+    def clients(self, site_id: SiteId) -> Clients:
+        """The clients connected to the site ``site_id``; this sends nothing."""
+        return Clients(self._transport, site_id)
 
     def device_tags(self, site_id: SiteId) -> DeviceTags:
         """The device tags of the site ``site_id``; this sends nothing."""

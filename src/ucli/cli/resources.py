@@ -469,12 +469,11 @@ def _delete[S: Item, D: EditableDetails, W: WriteModel](
                     invocation, kind, item=shown, warning=warning, yes=yes
                 )
 
-            return await changes.act(
-                resource,
-                resource_id,
-                lambda: resource.delete(resource_id),
-                confirm=confirmed,
-            )
+            async def delete(item: D) -> D:
+                await resource.delete(resource_id)
+                return item
+
+            return await changes.act(resource, resource_id, delete, confirm=confirmed)
 
     gone = asyncio.run(deleted())
     typer.echo(f"Deleted the {kind.noun} '{kind.name(gone)}'.", err=True)

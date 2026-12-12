@@ -4,7 +4,7 @@
 
 These documents describe how ucli is built and why. ucli is a Python client library for the UniFi Network API, and a command-line tool built on it. Its central rule is that nothing changes a network that the user did not ask for and confirm, and that what ucli knows about the API is checked against a real server, not assumed from documents.
 
-> **Status: decided and implemented for sites, networks, DNS policies, traffic matching lists, ACL rules, firewall zones, firewall policies, reading devices and their latest statistics, power-cycling a port's PoE, reading devices pending adoption, switching (LAGs, MC-LAG domains, and switch stacks), and the supporting lists (countries, DPI applications and categories, device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs).** Written before the code it describes, during the rebuild, and reviewed; the code follows it.
+> **Status: decided and implemented for sites, networks, DNS policies, traffic matching lists, ACL rules, firewall zones, firewall policies, reading devices and their latest statistics, power-cycling a port's PoE, reading devices pending adoption, clients and authorizing guests, switching (LAGs, MC-LAG domains, and switch stacks), and the supporting lists (countries, DPI applications and categories, device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs).** Written before the code it describes, during the rebuild, and reviewed; the code follows it.
 
 ## Read by concern
 

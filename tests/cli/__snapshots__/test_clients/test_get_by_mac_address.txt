@@ -1,0 +1,20 @@
+exit code: 0
+--- stdout ---
+type                                      WIRED
+id                                        00000000-0000-4000-8000-000000000101
+name                                      lobby-pc
+connectedAt                               2026-01-02T03:00:00Z
+ipAddress                                 192.0.2.50
+macAddress                                00:00:5e:00:53:50
+uplinkDeviceId                            00000000-0000-4000-8000-0000000000d1
+access.type                               GUEST
+access.authorized                         true
+access.authorization.authorizationMethod  VOUCHER
+access.authorization.authorizedAt         2026-01-02T03:00:00Z
+access.authorization.expiresAt            2026-01-02T11:00:00Z
+access.authorization.usage.bytes          1000
+access.authorization.usage.durationSec    60
+access.authorization.usage.rxBytes        600
+access.authorization.usage.txBytes        400
+access.authorization.voucherId            00000000-0000-4000-8000-0000000000e3
+--- stderr ---

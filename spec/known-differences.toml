@@ -247,3 +247,14 @@ handling = """
 ucli reports it as the API's refusal, as any other; the live suite tries a
 port action again until the server no longer refuses it for the device's
 state."""
+
+[teleport-client-details-type]
+kind = "undocumented-field"
+schema = "Teleport client (connection) details"
+field = "type"
+behaviour = """
+Client details map the type TELEPORT to this schema, but unlike the other
+clients' details it does not extend Client details, and so does not declare
+the type it is chosen by."""
+evidence = "The specification itself; the test server has no clients."
+handling = "ucli.resources.clients.TeleportClient declares the type, as every other client does."

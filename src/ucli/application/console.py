@@ -9,6 +9,7 @@ import httpx
 from ucli.application.profiles import Connection
 from ucli.client import Client
 from ucli.resources.acl_rules import AclRules
+from ucli.resources.clients import Clients
 from ucli.resources.device_tags import DeviceTags
 from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
@@ -68,6 +69,10 @@ class Console:
     async def firewall_policies(self) -> FirewallPolicies:
         """The site's firewall policies."""
         return self.client.firewall_policies(await self.site_id())
+
+    async def clients(self) -> Clients:
+        """The clients connected to the site."""
+        return self.client.clients(await self.site_id())
 
     async def device_tags(self) -> DeviceTags:
         """The site's device tags."""

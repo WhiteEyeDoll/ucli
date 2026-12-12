@@ -187,14 +187,13 @@ def power_cycle(
                     yes=yes,
                 )
 
-            return await changes.act(
-                devices,
-                device_id,
-                lambda: devices.port_action(
+            async def cycle(shown: Device) -> Device:
+                await devices.port_action(
                     device_id, port, action=PortPowerCycle(action="POWER_CYCLE")
-                ),
-                confirm=confirmed,
-            )
+                )
+                return shown
+
+            return await changes.act(devices, device_id, cycle, confirm=confirmed)
 
     shown = asyncio.run(cycled())
     typer.echo(f"Power-cycled port {port} of the device '{shown.name}'.", err=True)

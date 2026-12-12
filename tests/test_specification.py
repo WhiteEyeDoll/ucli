@@ -26,6 +26,7 @@ from ucli.filters import Filterable
 from ucli.models import Entry, Item, Metadata, Payload, Settings, WriteModel
 from ucli.resources import (
     acl_rules,
+    clients,
     countries,
     device_tags,
     devices,
@@ -109,6 +110,11 @@ UNIONS: list[tuple[TypeAliasType | type[BaseModel], str]] = [
     (vpn.TunnelMetadata, "Site-to-site VPN tunnel metadata"),
     (switching.Lag, "LAG details"),
     (devices.PortPowerCycle, "Port action request"),
+    (clients.Client, "Client overview"),
+    (clients.Client, "Client details"),
+    (clients.LocalAccess, "Local client access details"),
+    (clients.ClientAction, "Client action request"),
+    (clients.ClientActionResult, "Client action response"),
 ]
 
 # Every other model, against its schema.
@@ -203,6 +209,9 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (devices.PendingDevice, "Device pending adoption"),
     (Page[devices.PendingDevice], "Device pending adoption page"),
     (Page[switching.Lag], "IntegrationLagPageDto"),
+    (Page[clients.Client], "Client overview page"),
+    (clients.GuestAuthorization, "Guest authorization details"),
+    (clients.GuestUsage, "Guest authorization usage details"),
     (switching.LagMember, "IntegrationLagMemberDto"),
     (switching.StackLagMember, "IntegrationSwitchStackLagMemberDto"),
     (switching.McLagDomain, "IntegrationMcLagDomainDto"),
@@ -249,6 +258,7 @@ FILTERS: list[tuple[Filterable, str]] = [
     (vpn.SITE_TO_SITE_VPN_TUNNEL_FILTERS, "getSiteToSiteVpnTunnelPage"),
     (wans.WAN_FILTERS, "getWansOverviewPage"),
     (devices.PENDING_DEVICE_FILTERS, "getPendingDevicePage"),
+    (clients.CLIENT_FILTERS, "getConnectedClientOverviewPage"),
     (switching.LAG_FILTERS, "getLagPage"),
     (switching.MC_LAG_DOMAIN_FILTERS, "getMcLagDomainPage"),
     (switching.SWITCH_STACK_FILTERS, "getSwitchStackPage"),
@@ -375,11 +385,12 @@ def test_a_model_requires_what_its_schema_requires(
     model: type[BaseModel], schema: str
 ) -> None:
     # A write model's discriminator defaults to the one value it can have,
-    # and a field the API leaves out is optional.
+    # a field the API leaves out is optional, and a field the specification
+    # does not have is the model's to require.
     discriminators = _discriminators(schema)
     required = {
         name for name, field in _wire_fields(model).items() if field.is_required()
-    }
+    } - _known("undocumented-field", schema)
     expected = _required(schema) - _known("missing-field", schema)
     assert required - discriminators == expected - discriminators
 
