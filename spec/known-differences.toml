@@ -90,18 +90,24 @@ says; tests/test_specification.py compares the values as integers."""
 
 [unfiltered-total-count]
 kind = "behaviour"
-schema = ["Traffic matching lists page", "Firewall zones page"]
+schema = [
+    "Traffic matching lists page",
+    "Firewall zones page",
+    "Country definition page",
+    "DPI application page",
+    "DPI category page",
+]
 field = "totalCount"
 behaviour = """
-A filtered list of traffic matching lists, or of firewall zones, holds only
-what the filter matches, paged as the filter leaves it, but its totalCount
-counts every list, or zone, on the site."""
+A filtered list of traffic matching lists, firewall zones, countries, DPI
+applications, or DPI categories holds only what the filter matches, paged as
+the filter leaves it, but its totalCount counts every entry of the list."""
 evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = """
-ucli.resources.traffic_matching_lists and ucli.resources.firewall_zones
-declare total_counts_filter=False, so ucli.transport reads a filtered list
-until a page is shorter than asked for; tests/support/fake_api.py answers
-so."""
+ucli.resources.traffic_matching_lists, ucli.resources.firewall_zones,
+ucli.resources.countries, and ucli.resources.dpi declare
+total_counts_filter=False, so ucli.transport reads a filtered list until a
+page is shorter than asked for; tests/support/fake_api.py answers so."""
 
 [ipv4-range-server-error]
 kind = "behaviour"
@@ -212,3 +218,16 @@ handling = """
 ucli.resources.firewall_policies uses the discriminator's values;
 tests/test_specification.py checks a discriminator against its mapping, not
 its enum."""
+
+[derived-radius-profile-origin-filter]
+kind = "behaviour"
+schema = "Radius Profile Overview Page"
+field = "metadata.origin"
+behaviour = """
+A derived RADIUS profile, such as UID, lists with the origin DERIVED, but a
+filter on metadata.origin matches it neither with eq('DERIVED') nor with
+ne('DERIVED'), as if it had no origin."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli sends the filter as given and lists what the console answers; the live
+suite records it."""

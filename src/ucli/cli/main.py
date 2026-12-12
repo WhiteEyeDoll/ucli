@@ -9,14 +9,20 @@ import typer
 from ucli.application.config import OutputFormat
 from ucli.cli.commands import (
     acl_rules,
+    countries,
+    device_tags,
     devices,
     dns_policies,
+    dpi,
     firewall_policies,
     firewall_zones,
     networks,
     profile,
+    radius_profiles,
     sites,
     traffic_matching_lists,
+    vpn,
+    wans,
 )
 from ucli.cli.completion import complete_profiles, complete_sites
 from ucli.cli.failures import UcliGroup
@@ -52,6 +58,14 @@ app.add_typer(traffic_matching_lists.app, name="traffic-matching-lists")
 app.add_typer(acl_rules.app, name="acl-rules")
 app.add_typer(firewall_zones.app, name="firewall-zones")
 app.add_typer(firewall_policies.app, name="firewall-policies")
+app.add_typer(device_tags.app, name="device-tags")
+app.add_typer(radius_profiles.app, name="radius-profiles")
+app.add_typer(vpn.servers, name="vpn-servers")
+app.add_typer(vpn.tunnels, name="site-to-site-vpn-tunnels")
+app.add_typer(wans.app, name="wans")
+app.add_typer(countries.app, name="countries")
+app.add_typer(dpi.applications, name="dpi-applications")
+app.add_typer(dpi.categories, name="dpi-categories")
 
 
 @app.callback()

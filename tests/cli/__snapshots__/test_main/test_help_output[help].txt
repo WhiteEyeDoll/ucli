@@ -21,18 +21,29 @@ exit code: 0
 │ --help                -h      <bool>  Show this message and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ profile                 Save consoles as profiles, and check them.           │
-│ sites                   The console's sites.                                 │
-│ networks                A site's networks.                                   │
-│ dns-policies            A site's DNS policies.                               │
-│ devices                 The devices a site has adopted.                      │
-│ traffic-matching-lists  A site's lists of ports and addresses, which rules   │
-│                         match traffic against.                               │
-│ acl-rules               What a site's switches let through, or block, in the │
-│                         order the rules apply in.                            │
-│ firewall-zones          The groups of a site's gateway networks that         │
-│                         firewall policies allow or block traffic between.    │
-│ firewall-policies       What a site's gateway allows or blocks between       │
-│                         firewall zones.                                      │
+│ profile                   Save consoles as profiles, and check them.         │
+│ sites                     The console's sites.                               │
+│ networks                  A site's networks.                                 │
+│ dns-policies              A site's DNS policies.                             │
+│ devices                   The devices a site has adopted.                    │
+│ traffic-matching-lists    A site's lists of ports and addresses, which rules │
+│                           match traffic against.                             │
+│ acl-rules                 What a site's switches let through, or block, in   │
+│                           the order the rules apply in.                      │
+│ firewall-zones            The groups of a site's gateway networks that       │
+│                           firewall policies allow or block traffic between.  │
+│ firewall-policies         What a site's gateway allows or blocks between     │
+│                           firewall zones.                                    │
+│ device-tags               Named groups of a site's devices.                  │
+│ radius-profiles           The RADIUS servers a site authenticates against.   │
+│ vpn-servers               The VPN servers of a site's gateway.               │
+│ site-to-site-vpn-tunnels  The site-to-site VPN tunnels of a site's gateway.  │
+│ wans                      A site's internet connections.                     │
+│ countries                 The countries the console knows, whose codes a     │
+│                           firewall policy's regions are.                     │
+│ dpi-applications          The applications the console's deep packet         │
+│                           inspection recognises.                             │
+│ dpi-categories            The categories of the applications the console     │
+│                           recognises.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 --- stderr ---

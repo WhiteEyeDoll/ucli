@@ -8,13 +8,19 @@ from pydantic import SecretStr, TypeAdapter
 
 from ucli.models import Payload
 from ucli.resources.acl_rules import AclRules
+from ucli.resources.countries import Countries
+from ucli.resources.device_tags import DeviceTags
 from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
+from ucli.resources.dpi import DpiApplications, DpiCategories
 from ucli.resources.firewall_policies import FirewallPolicies
 from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
+from ucli.resources.radius_profiles import RadiusProfiles
 from ucli.resources.sites import SiteId, Sites
 from ucli.resources.traffic_matching_lists import TrafficMatchingLists
+from ucli.resources.vpn import SiteToSiteVpnTunnels, VpnServers
+from ucli.resources.wans import Wans
 from ucli.transport import DEFAULT_TIMEOUT, Tls, Transport
 
 
@@ -49,6 +55,9 @@ class Client:
             url, api_key=api_key, tls=tls, timeout=timeout, http=http
         )
         self.sites = Sites(self._transport)
+        self.countries = Countries(self._transport)
+        self.dpi_applications = DpiApplications(self._transport)
+        self.dpi_categories = DpiCategories(self._transport)
 
     async def __aenter__(self) -> Self:
         return self
@@ -93,3 +102,23 @@ class Client:
     def firewall_policies(self, site_id: SiteId) -> FirewallPolicies:
         """The firewall policies of the site ``site_id``; this sends nothing."""
         return FirewallPolicies(self._transport, site_id)
+
+    def device_tags(self, site_id: SiteId) -> DeviceTags:
+        """The device tags of the site ``site_id``; this sends nothing."""
+        return DeviceTags(self._transport, site_id)
+
+    def radius_profiles(self, site_id: SiteId) -> RadiusProfiles:
+        """The RADIUS profiles of the site ``site_id``; this sends nothing."""
+        return RadiusProfiles(self._transport, site_id)
+
+    def vpn_servers(self, site_id: SiteId) -> VpnServers:
+        """The VPN servers of the site ``site_id``; this sends nothing."""
+        return VpnServers(self._transport, site_id)
+
+    def site_to_site_vpn_tunnels(self, site_id: SiteId) -> SiteToSiteVpnTunnels:
+        """The site-to-site VPN tunnels of the site ``site_id``; this sends nothing."""
+        return SiteToSiteVpnTunnels(self._transport, site_id)
+
+    def wans(self, site_id: SiteId) -> Wans:
+        """The WANs of the site ``site_id``; this sends nothing."""
+        return Wans(self._transport, site_id)

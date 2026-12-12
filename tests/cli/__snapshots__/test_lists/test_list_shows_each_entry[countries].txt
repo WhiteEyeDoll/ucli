@@ -1,0 +1,6 @@
+exit code: 0
+--- stdout ---
+CODE  NAME
+FI    Finland
+SE    Sweden
+--- stderr ---

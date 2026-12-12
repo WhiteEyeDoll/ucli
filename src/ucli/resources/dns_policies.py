@@ -31,7 +31,7 @@ from ucli.resources.editable import (
     kept_by_console,
     unchanged,
 )
-from ucli.resources.listing import Endpoint
+from ucli.resources.listing import BY_ID, Endpoint
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
 
@@ -249,7 +249,7 @@ type DnsPolicy = Annotated[
 DNS_POLICY_FILTERS = Filterable(
     properties=(
         FilterProperty(name="type", type="STRING", functions=EQUALITY),
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
+        BY_ID,
         FilterProperty(name="enabled", type="BOOLEAN", functions=SAME),
         FilterProperty(name="domain", type="STRING", functions=EQUALITY | LIKE),
         FilterProperty(name="ipv4Address", type="STRING", functions=EQUALITY | LIKE),

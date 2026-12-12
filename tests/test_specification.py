@@ -23,15 +23,21 @@ from pydantic.fields import FieldInfo
 from tests.support.imports import ucli_modules
 from ucli.client import ApplicationInfo
 from ucli.filters import Filterable
-from ucli.models import Item, Metadata, Payload, Settings, WriteModel
+from ucli.models import Entry, Item, Metadata, Payload, Settings, WriteModel
 from ucli.resources import (
     acl_rules,
+    countries,
+    device_tags,
     devices,
     dns_policies,
+    dpi,
     firewall_policies,
     firewall_zones,
     networks,
+    radius_profiles,
     traffic_matching_lists,
+    vpn,
+    wans,
 )
 from ucli.resources.editable import EditableDetails
 from ucli.resources.sites import SITE_FILTERS, Site
@@ -98,6 +104,8 @@ UNIONS: list[tuple[TypeAliasType | type[BaseModel], str]] = [
         "Firewall policy destination traffic filter",
     ),
     (firewall_policies.Schedule, "Firewall schedule"),
+    (vpn.VpnServer, "VPN server overview"),
+    (vpn.TunnelMetadata, "Site-to-site VPN tunnel metadata"),
 ]
 
 # Every other model, against its schema.
@@ -166,6 +174,25 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (Metadata, "System defined entity metadata"),
     (Metadata, "User defined entity metadata"),
     (Metadata, "Orchestrated entity metadata"),
+    (Metadata, "Derived entity metadata"),
+    (countries.Country, "Country Definition"),
+    (Page[countries.Country], "Country definition page"),
+    (dpi.DpiApplication, "DPI application"),
+    (Page[dpi.DpiApplication], "DPI application page"),
+    (dpi.DpiCategory, "DPI category"),
+    (Page[dpi.DpiCategory], "DPI category page"),
+    (device_tags.DeviceTag, "Device tag"),
+    (Page[device_tags.DeviceTag], "IntegrationDeviceTagPageDto"),
+    (radius_profiles.RadiusProfile, "Radius Profile Overview"),
+    (Page[radius_profiles.RadiusProfile], "Radius Profile Overview Page"),
+    (vpn.SiteToSiteVpnTunnel, "Site-to-site VPN tunnel overview"),
+    (Page[vpn.VpnServer], "IntegrationVpnServerOverviewPageDto"),
+    (
+        Page[vpn.SiteToSiteVpnTunnel],
+        "IntegrationSiteToSiteVpnTunnelOverviewPageDto",
+    ),
+    (wans.Wan, "WAN overview"),
+    (Page[wans.Wan], "WAN overview page"),
     (networks.DhcpGuarding, "Network DHCP Guarding"),
     (networks.AddressRange, "IP address range"),
     (networks.PxeConfiguration, "PXE Configuration"),
@@ -193,6 +220,14 @@ FILTERS: list[tuple[Filterable, str]] = [
     (acl_rules.ACL_RULE_FILTERS, "getAclRulePage"),
     (firewall_zones.FIREWALL_ZONE_FILTERS, "getFirewallZones"),
     (firewall_policies.FIREWALL_POLICY_FILTERS, "getFirewallPolicies"),
+    (countries.COUNTRY_FILTERS, "getCountries"),
+    (dpi.DPI_FILTERS, "getDpiApplications"),
+    (dpi.DPI_FILTERS, "getDpiApplicationCategories"),
+    (device_tags.DEVICE_TAG_FILTERS, "getDeviceTagPage"),
+    (radius_profiles.RADIUS_PROFILE_FILTERS, "getRadiusProfileOverviewPage"),
+    (vpn.VPN_SERVER_FILTERS, "getVpnServerPage"),
+    (vpn.SITE_TO_SITE_VPN_TUNNEL_FILTERS, "getSiteToSiteVpnTunnelPage"),
+    (wans.WAN_FILTERS, "getWansOverviewPage"),
 ]
 
 
@@ -373,7 +408,8 @@ def test_every_model_is_checked_against_the_specification() -> None:
         for _, member in inspect.getmembers(module, inspect.isclass)
         if member.__module__ == module.__name__
         and issubclass(member, Payload | Settings)
-        and member not in {Payload, Settings, WriteModel, Page, Item, EditableDetails}
+        and member
+        not in {Payload, Settings, WriteModel, Page, Entry, Item, EditableDetails}
         and not member.__name__.startswith("_")
     }
 

@@ -9,10 +9,9 @@ knows no resource: a resource hands it a path and the type to parse.
 import asyncio
 import hashlib
 import ssl
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from contextlib import suppress
 from typing import Literal
-from uuid import UUID
 
 import httpx
 from pydantic import SecretStr, TypeAdapter, ValidationError
@@ -25,7 +24,7 @@ from ucli.errors import (
     TransportError,
     UcliError,
 )
-from ucli.models import Item, Payload, Record, WriteModel, problems
+from ucli.models import Entry, Payload, Record, WriteModel, problems
 
 API_PATH = "/proxy/network/integration/v1/"
 PAGE_SIZE = 200
@@ -247,7 +246,7 @@ class Transport:
         """Delete the resource at ``path``, once."""
         await self._request("DELETE", path, params=params)
 
-    async def pages[T: Item](
+    async def pages[T: Entry](
         self,
         path: str,
         page: TypeAdapter[Page[T]],
@@ -261,7 +260,7 @@ class Transport:
 
         Pages are read one after another, so an item added or removed
         meanwhile can shift the rest: one may be missed or read twice.
-        Duplicates are dropped by ID, and a list that changed while it was
+        Duplicates are dropped by their key, and a list that changed while it was
         read is refused rather than returned incomplete.
 
         An endpoint whose total counts every item, not only those a filter
@@ -269,7 +268,7 @@ class Transport:
         the first page shorter than asked for, and a change while it is read
         cannot be told.
         """
-        items: dict[UUID, T] = {}
+        items: dict[Hashable, T] = {}
         params: dict[str, str | int] = (
             {} if filter_text is None else {"filter": filter_text}
         )
@@ -282,7 +281,7 @@ class Transport:
                 path, page, params={**params, "offset": offset, "limit": size}
             )
             for item in current.data:
-                items.setdefault(item.id, item)
+                items.setdefault(item.key(), item)
             offset += len(current.data)
             if not counted:
                 if len(current.data) < size:

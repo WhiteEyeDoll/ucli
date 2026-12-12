@@ -2,7 +2,7 @@
 
 A Python client library and command-line tool for the [UniFi Network API](https://developer.ui.com/), the integration API a UniFi console or UniFi OS Server serves at `/proxy/network/integration/`.
 
-> **Status:** being rebuilt. The first proof of concept, on `main`, is being replaced on the `rebuild` branch; `v0.1.0` follows once the rebuild is done. The client library and the command line work for sites, networks, DNS policies, traffic matching lists, ACL rules, firewall zones, firewall policies, and reading devices: see the [command line's design](docs/design/cli.md) for its commands.
+> **Status:** being rebuilt. The first proof of concept, on `main`, is being replaced on the `rebuild` branch; `v0.1.0` follows once the rebuild is done. The client library and the command line work for sites, networks, DNS policies, traffic matching lists, ACL rules, firewall zones, firewall policies, reading devices, and the supporting lists (countries, DPI applications and categories, device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs): see the [command line's design](docs/design/cli.md) for its commands.
 
 ## Development
 

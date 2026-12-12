@@ -264,6 +264,8 @@ class Filterable(Record):
 
     def _check_comparison(self, comparison: Comparison) -> None:
         known = {entry.name: entry for entry in self.properties}
+        if not known:
+            raise FilterError("This list cannot be filtered.")
         entry = known.get(comparison.property)
         if entry is None:
             raise FilterError(

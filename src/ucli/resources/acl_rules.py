@@ -36,7 +36,7 @@ from ucli.resources.editable import (
     kept_by_console,
     unchanged,
 )
-from ucli.resources.listing import Endpoint
+from ucli.resources.listing import BY_ID, BY_NAME, BY_ORIGIN, Endpoint
 from ucli.resources.networks import NetworkId
 from ucli.resources.sites import SiteId
 from ucli.resources.traffic_matching_lists import PortNumber
@@ -211,12 +211,12 @@ class AclRuleOrderingWrite(_Ordering, WriteModel):
 
 ACL_RULE_FILTERS = Filterable(
     properties=(
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
-        FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
+        BY_ID,
+        BY_NAME,
         FilterProperty(
             name="description", type="STRING", functions=PRESENCE | EQUALITY | LIKE
         ),
-        FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY),
+        BY_ORIGIN,
         FilterProperty(name="type", type="STRING", functions=EQUALITY),
         FilterProperty(name="action", type="STRING", functions=EQUALITY),
         FilterProperty(name="enabled", type="BOOLEAN", functions=SAME),

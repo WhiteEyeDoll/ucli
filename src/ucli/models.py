@@ -7,7 +7,8 @@ JSON, an address or a UUID arrives as a string, but a number written as a
 string is refused rather than coerced.
 """
 
-from collections.abc import Iterator, Mapping
+from abc import abstractmethod
+from collections.abc import Hashable, Iterator, Mapping
 from types import MappingProxyType
 from typing import Annotated, Literal
 from uuid import UUID
@@ -139,11 +140,23 @@ class Metadata(Payload):
     configurable: bool | None = None
 
 
-class Item(Payload):
+class Entry(Payload):
+    """One entry of a list, which ``key`` tells apart from the others, such
+    as a country by its code."""
+
+    @abstractmethod
+    def key(self) -> Hashable:
+        """What no other entry of the list has."""
+
+
+class Item(Entry):
     """One item of a resource, as a list or a get returns it, which its ID
     tells apart."""
 
     id: ResourceId
+
+    def key(self) -> ResourceId:
+        return self.id
 
 
 def problems(

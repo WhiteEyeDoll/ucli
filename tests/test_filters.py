@@ -331,6 +331,11 @@ def test_check_looks_inside_combinations_and_negations() -> None:
         SAMPLE.check(field("name").eq("x") & ~(field("colour").eq("red")))
 
 
+def test_a_list_that_cannot_be_filtered_refuses_any_filter() -> None:
+    with pytest.raises(FilterError, match="This list cannot be filtered"):
+        Filterable(properties=()).check(field("name").eq("x"))
+
+
 def test_expressions_are_immutable_values() -> None:
     expression = field("name").eq("x")
 

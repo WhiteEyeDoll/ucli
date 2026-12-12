@@ -25,7 +25,7 @@ from ucli.filters import (
     FilterProperty,
 )
 from ucli.models import Item, Metadata, Payload, ResourceId
-from ucli.resources.listing import Detailed, Endpoint
+from ucli.resources.listing import BY_ID, BY_NAME, Detailed, Endpoint
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
 
@@ -172,10 +172,10 @@ class Device(_Device):
 
 DEVICE_FILTERS = Filterable(
     properties=(
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
+        BY_ID,
         FilterProperty(name="macAddress", type="STRING", functions=EQUALITY),
         FilterProperty(name="ipAddress", type="STRING", functions=EQUALITY),
-        FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
+        BY_NAME,
         FilterProperty(name="model", type="STRING", functions=EQUALITY),
         FilterProperty(name="state", type="STRING", functions=EQUALITY),
         FilterProperty(name="supported", type="BOOLEAN", functions=SAME),

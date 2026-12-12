@@ -1,10 +1,11 @@
-"""The commands every resource has, the same for each: ``list`` and ``get``,
-and, where a user can change it, ``create``, ``edit``, and ``delete``; and
-``move``, where its items apply in an order.
+"""The commands every resource has, the same for each: ``list``; ``get``,
+where the API reads one item in full; ``create``, ``edit``, and ``delete``,
+where a user can change it; and ``move``, where its items apply in an order.
 
-A resource says what is its own, as a ``ReadableKind``, an ``EditableKind``,
-or an ``OrderedKind``, and ``add_reading``, ``add_editing``, and
-``add_moving`` give its command group the commands.
+A resource says what is its own, as a ``ListingKind``, a ``ReadableKind``,
+an ``EditableKind``, or an ``OrderedKind``, and ``add_listing``,
+``add_reading``, ``add_editing``, and ``add_moving`` give its command group
+the commands.
 Each follows *parse options, resolve what they refer to, act, render*. A
 change is confirmed before it is sent, and refused before anything is sent
 when nobody is there to confirm it and ``--yes`` did not.
@@ -42,38 +43,34 @@ from ucli.cli.output import Table, View, flatten, show
 from ucli.cli.templates import template
 from ucli.errors import InputError, UcliError
 from ucli.filters import parse
-from ucli.models import Item, Payload, Record, WriteModel
+from ucli.models import Entry, Item, Payload, Record, WriteModel
 from ucli.resources.editable import Editable, EditableDetails
-from ucli.resources.listing import Detailed
+from ucli.resources.listing import Detailed, Listing
 from ucli.resources.ordering import Placement, Side
 
 YES_OPTION = typer.Option("--yes", "-y", help="Confirm the change in advance.")
 """The option of every command that changes something."""
 
 
-class ReadableKind[S: Item, D: Payload](ABC):
-    """What ``list`` and ``get`` need to know of a resource whose list holds
-    ``S`` and whose details are ``D``."""
+class ListingKind[S: Entry](ABC):
+    """What ``list`` needs to know of a resource whose list holds ``S``."""
 
     noun: str
     """What one is called, such as ``network``."""
     article: str = "a"
     """The noun's indefinite article, such as ``an`` for ``ACL rule``."""
     plural: str
-    reference: str
-    """What names one, besides its ID, such as ``name``."""
-    filter_example: str
-    """A filter for the help, such as ``name.like('iot*')``."""
+    owner: str = "a site's"
+    """Whose they are, such as ``the console's`` for countries."""
+    filter_example: str | None
+    """A filter for the help, such as ``name.like('iot*')``; None for a list
+    that cannot be filtered."""
     columns: tuple[str, ...]
     """The list's column headings."""
 
     @abstractmethod
-    async def opened(self, console: Console) -> Detailed[S, D]:
-        """The resource of ``console``'s site."""
-
-    @abstractmethod
-    def name(self, item: S | D) -> str:
-        """What names ``item``, as ``reference`` says."""
+    async def opened(self, console: Console) -> Listing[S]:
+        """The resource of ``console``, or of its site."""
 
     @abstractmethod
     def row(self, item: S, named: Mapping[UUID, str]) -> tuple[str, ...]:
@@ -84,6 +81,22 @@ class ReadableKind[S: Item, D: Payload](ABC):
         """The names of what a list's rows refer to by ID, such as a
         policy's zones, by their IDs; empty for none."""
         return {}
+
+
+class ReadableKind[S: Item, D: Payload](ListingKind[S]):
+    """What ``get`` needs to know too, of a resource whose details are
+    ``D``."""
+
+    reference: str
+    """What names one, besides its ID, such as ``name``."""
+
+    @abstractmethod
+    async def opened(self, console: Console) -> Detailed[S, D]:
+        """The resource of ``console``'s site."""
+
+    @abstractmethod
+    def name(self, item: S | D) -> str:
+        """What names ``item``, as ``reference`` says."""
 
     def views(self, item: D) -> tuple[View, ...]:
         """``item`` in full, as a table shows it."""
@@ -165,12 +178,10 @@ class OrderedKind[S: Item, D: EditableDetails, W: WriteModel, O, T](
         return f"Move it just {side} this {self.noun}, by {self.reference} or ID."
 
 
-def add_reading[S: Item, D: Payload](
-    app: typer.Typer, kind: ReadableKind[S, D]
-) -> None:
-    """Give ``app`` the commands ``list`` and ``get`` of ``kind``."""
+def add_listing[S: Entry](app: typer.Typer, kind: ListingKind[S]) -> None:
+    """Give ``app`` the command ``list`` of ``kind``."""
 
-    @app.command("list", help=f"List a site's {kind.plural}.")
+    @app.command("list", help=f"List {kind.owner} {kind.plural}.")
     def list_(
         context: typer.Context,
         *,
@@ -179,8 +190,7 @@ def add_reading[S: Item, D: Payload](
             typer.Option(
                 "--filter",
                 metavar="EXPR",
-                help=f"Only the {kind.plural} this filter matches, such as "
-                f'"{kind.filter_example}".',
+                help=_filter_help(kind),
             ),
         ] = None,
         limit: Annotated[
@@ -188,6 +198,20 @@ def add_reading[S: Item, D: Payload](
         ] = None,
     ) -> None:
         _list(current(context), kind, filter_text=filter_text, limit=limit)
+
+
+def _filter_help[S: Entry](kind: ListingKind[S]) -> str:
+    if kind.filter_example is None:
+        return f"None: {kind.plural} cannot be filtered."
+    example = kind.filter_example
+    return f'Only the {kind.plural} this filter matches, such as "{example}".'
+
+
+def add_reading[S: Item, D: Payload](
+    app: typer.Typer, kind: ReadableKind[S, D]
+) -> None:
+    """Give ``app`` the commands ``list`` and ``get`` of ``kind``."""
+    add_listing(app, kind)
 
     @app.command("get", help=f"Show {kind.article} {kind.noun} in full.")
     def get(context: typer.Context, reference: Annotated[str, kind.argument()]) -> None:
@@ -312,16 +336,16 @@ def show_details[S: Item, D: Payload](
     show(invocation.output, document(item), *kind.views(item))
 
 
-class Listed[S: Item](Record):
+class Listed[S: Entry](Record):
     """A list of a resource's items, and the table that shows them."""
 
     items: tuple[S, ...]
     table: Table
 
 
-async def listed[S: Item, D: Payload](
+async def listed[S: Entry](
     invocation: Invocation,
-    kind: ReadableKind[S, D],
+    kind: ListingKind[S],
     items: Sequence[S],
     *,
     console: Console,
@@ -333,14 +357,14 @@ async def listed[S: Item, D: Payload](
     return Listed(items=tuple(items), table=Table(columns=kind.columns, rows=rows))
 
 
-def show_list[S: Item](invocation: Invocation, shown: Listed[S]) -> None:
+def show_list[S: Entry](invocation: Invocation, shown: Listed[S]) -> None:
     """Print ``shown``."""
     show(invocation.output, [document(item) for item in shown.items], shown.table)
 
 
-def _list[S: Item, D: Payload](
+def _list[S: Entry](
     invocation: Invocation,
-    kind: ReadableKind[S, D],
+    kind: ListingKind[S],
     *,
     filter_text: str | None,
     limit: int | None,

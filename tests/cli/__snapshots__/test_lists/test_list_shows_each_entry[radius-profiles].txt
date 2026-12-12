@@ -1,0 +1,6 @@
+exit code: 0
+--- stdout ---
+NAME     ORIGIN          ID
+Default  SYSTEM_DEFINED  00000000-0000-4000-8000-000000000101
+UID      DERIVED         00000000-0000-4000-8000-000000000102
+--- stderr ---

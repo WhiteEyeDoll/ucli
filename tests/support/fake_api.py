@@ -489,6 +489,58 @@ DERIVED_FIREWALL_POLICY: Wire = {
 (spec/known-differences.toml: unnamed-derived-policy), as a get shows it."""
 
 
+COUNTRIES: list[Wire] = [
+    {"code": "FI", "name": "Finland"},
+    {"code": "SE", "name": "Sweden"},
+]
+"""Countries, as the console lists them."""
+
+DPI_APPLICATIONS: list[Wire] = [{"id": 3, "name": "ICQ"}, {"id": 5, "name": "DingTalk"}]
+"""DPI applications, as the console lists them."""
+
+DPI_CATEGORIES: list[Wire] = [
+    {"id": 0, "name": "Instant messengers"},
+    {"id": 15, "name": "Web instant messengers"},
+]
+"""DPI categories, as the console lists them."""
+
+LISTED: dict[str, list[Wire]] = {
+    "device-tags": [
+        {
+            "name": "lobby",
+            "deviceIds": ["00000000-0000-4000-8000-0000000000d1"],
+            "metadata": {"origin": "USER_DEFINED"},
+        }
+    ],
+    "radius/profiles": [
+        {
+            "name": "Default",
+            "metadata": {"origin": "SYSTEM_DEFINED", "configurable": True},
+        },
+        {"name": "UID", "metadata": {"origin": "DERIVED"}},
+    ],
+    "vpn/servers": [
+        {
+            "type": "WIREGUARD",
+            "name": "home",
+            "enabled": True,
+            "metadata": {"origin": "USER_DEFINED"},
+        }
+    ],
+    "vpn/site-to-site-tunnels": [
+        {"type": "IPSEC", "name": "office", "metadata": {"origin": "USER_DEFINED"}},
+        {
+            "type": "WIREGUARD",
+            "name": "branch",
+            "metadata": {"origin": "DERIVED", "source": "SDWAN"},
+        },
+    ],
+    "wans": [{"name": "Internet 1"}],
+}
+"""What each read-only list of a site holds, by its path under the site, as
+the console lists it but for its ID."""
+
+
 class _Items:
     """One resource's items, by site, as the console holds them. A created
     item gets an ID from ``numbered``, and ``made``; an update leaves them,
@@ -776,6 +828,9 @@ class FakeApi:
         self._firewall_policies = _PairOrdered(
             self.sites, self._numbered, made=user_defined
         )
+        self._listed = {
+            path: _Items(self.sites, self._numbered, made={}) for path in LISTED
+        }
         self.networks = self._networks.by_site
         """Each site's networks, by ID, in their wire form."""
         self.dns_policies = self._dns_policies.by_site
@@ -811,6 +866,11 @@ class FakeApi:
         """Store ``wire`` as the console would after creating it; its ID."""
         return self._firewall_policies.add(wire, str(site_id))
 
+    def add_listed(self, path: str, wire: Wire, site_id: UUID = SITE_ID) -> str:
+        """Store ``wire`` in the read-only list at ``path`` under the site,
+        such as ``wans``; its ID."""
+        return self._listed[path].add(wire, str(site_id))
+
     def add_device(self, wire: Wire, site_id: UUID = SITE_ID) -> str:
         """Adopt the device ``wire`` describes, as a get shows it; its ID."""
         return self._devices.add(wire, str(site_id))
@@ -841,6 +901,25 @@ class FakeApi:
         return [
             ("info", "GET", lambda _: _json({"applicationVersion": "11.1.61"})),
             ("sites", "GET", lambda request: _page(request, self.sites)),
+            *(
+                (
+                    path,
+                    "GET",
+                    lambda request, every=every: _page(
+                        request, every, total_counts_filter=False
+                    ),
+                )
+                for path, every in (
+                    ("countries", COUNTRIES),
+                    ("dpi/applications", DPI_APPLICATIONS),
+                    ("dpi/categories", DPI_CATEGORIES),
+                )
+            ),
+            *(
+                route
+                for path, listed in self._listed.items()
+                for route in listed.routes(rf"sites/([^/]+)/{path}", writable=False)
+            ),
             (r"sites/([^/]+)/networks/([^/]+)/references", "GET", self._references),
             *self._networks.routes(r"sites/([^/]+)/networks", writable=True),
             *self._dns_policies.routes(r"sites/([^/]+)/dns/policies", writable=True),

@@ -9,7 +9,7 @@ from pydantic import TypeAdapter
 
 from ucli.filters import EQUALITY, Expression, Filterable, FilterProperty, field
 from ucli.models import Item
-from ucli.resources.listing import Endpoint, Listing
+from ucli.resources.listing import BY_ID, Endpoint, Identified
 from ucli.transport import Page, Transport
 
 type SiteId = UUID
@@ -27,7 +27,7 @@ class Site(Item):
 
 SITE_FILTERS = Filterable(
     properties=(
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
+        BY_ID,
         FilterProperty(name="internalReference", type="STRING", functions=EQUALITY),
         FilterProperty(name="name", type="STRING", functions=EQUALITY),
     )
@@ -36,7 +36,7 @@ SITE_FILTERS = Filterable(
 _PAGE = TypeAdapter(Page[Site])
 
 
-class Sites(Listing[Site]):
+class Sites(Identified[Site]):
     """The console's sites."""
 
     def __init__(self, transport: Transport) -> None:

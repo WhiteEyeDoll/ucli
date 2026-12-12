@@ -18,7 +18,7 @@ from uuid import UUID
 from pydantic import TypeAdapter
 
 from ucli.errors import UnwritableError
-from ucli.filters import EQUALITY, LIKE, PRESENCE, SAME, Filterable, FilterProperty
+from ucli.filters import PRESENCE, SAME, Filterable, FilterProperty
 from ucli.models import Metadata, Settings, WriteModel
 from ucli.resources.editable import (
     Editable,
@@ -26,7 +26,7 @@ from ucli.resources.editable import (
     kept_by_console,
     unchanged,
 )
-from ucli.resources.listing import Endpoint
+from ucli.resources.listing import BY_ID, BY_NAME, BY_ORIGIN, Endpoint
 from ucli.resources.networks import NetworkId
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
@@ -77,9 +77,9 @@ class FirewallZone(_Zone, _Read):
 
 FIREWALL_ZONE_FILTERS = Filterable(
     properties=(
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
-        FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
-        FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY),
+        BY_ID,
+        BY_NAME,
+        BY_ORIGIN,
         FilterProperty(
             name="metadata.configurable", type="BOOLEAN", functions=SAME | PRESENCE
         ),

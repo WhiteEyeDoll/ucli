@@ -1,0 +1,6 @@
+exit code: 0
+--- stdout ---
+ID  NAME
+0   Instant messengers
+15  Web instant messengers
+--- stderr ---

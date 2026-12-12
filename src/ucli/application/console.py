@@ -9,13 +9,17 @@ import httpx
 from ucli.application.profiles import Connection
 from ucli.client import Client
 from ucli.resources.acl_rules import AclRules
+from ucli.resources.device_tags import DeviceTags
 from ucli.resources.devices import Devices
 from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.firewall_policies import FirewallPolicies
 from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
+from ucli.resources.radius_profiles import RadiusProfiles
 from ucli.resources.sites import SiteId
 from ucli.resources.traffic_matching_lists import TrafficMatchingLists
+from ucli.resources.vpn import SiteToSiteVpnTunnels, VpnServers
+from ucli.resources.wans import Wans
 
 DEFAULT_SITE = "default"
 """The site every console has, used when nothing names another."""
@@ -63,6 +67,26 @@ class Console:
     async def firewall_policies(self) -> FirewallPolicies:
         """The site's firewall policies."""
         return self.client.firewall_policies(await self.site_id())
+
+    async def device_tags(self) -> DeviceTags:
+        """The site's device tags."""
+        return self.client.device_tags(await self.site_id())
+
+    async def radius_profiles(self) -> RadiusProfiles:
+        """The site's RADIUS profiles."""
+        return self.client.radius_profiles(await self.site_id())
+
+    async def vpn_servers(self) -> VpnServers:
+        """The site's VPN servers."""
+        return self.client.vpn_servers(await self.site_id())
+
+    async def site_to_site_vpn_tunnels(self) -> SiteToSiteVpnTunnels:
+        """The site's site-to-site VPN tunnels."""
+        return self.client.site_to_site_vpn_tunnels(await self.site_id())
+
+    async def wans(self) -> Wans:
+        """The site's WANs."""
+        return self.client.wans(await self.site_id())
 
 
 @asynccontextmanager

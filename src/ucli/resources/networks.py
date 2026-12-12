@@ -15,7 +15,6 @@ from pydantic import AfterValidator, Field, TypeAdapter
 
 from ucli.filters import (
     EQUALITY,
-    LIKE,
     ORDER,
     PRESENCE,
     SAME,
@@ -38,7 +37,7 @@ from ucli.resources.editable import (
     kept_by_console,
     unchanged,
 )
-from ucli.resources.listing import Endpoint
+from ucli.resources.listing import BY_ID, BY_NAME, BY_ORIGIN, Endpoint
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
 
@@ -470,12 +469,12 @@ class NetworkReferences(Payload):
 NETWORK_FILTERS = Filterable(
     properties=(
         FilterProperty(name="management", type="STRING", functions=EQUALITY),
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
-        FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
+        BY_ID,
+        BY_NAME,
         FilterProperty(name="enabled", type="BOOLEAN", functions=SAME),
         FilterProperty(name="vlanId", type="INTEGER", functions=EQUALITY | ORDER),
         FilterProperty(name="deviceId", type="UUID", functions=EQUALITY | PRESENCE),
-        FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY),
+        BY_ORIGIN,
     )
 )
 

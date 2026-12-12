@@ -1,15 +1,31 @@
-"""What every list endpoint offers: listing, filtered or not, and finding one
-item by name or ID; and, where the API has it, getting one in full. Each
-resource's operations build on it, so all of them read the same way."""
+"""What every list endpoint offers: listing, filtered or not; where its items
+have IDs and names, finding one by either; and, where the API has it,
+getting one in full. Each resource's operations build on it, so all of them
+read the same way."""
 
 from uuid import UUID
 
 from pydantic import TypeAdapter
 
 from ucli.errors import AmbiguousNameError, NotFoundError
-from ucli.filters import Expression, Filterable, field, render
-from ucli.models import Item, Record
+from ucli.filters import (
+    EQUALITY,
+    LIKE,
+    Expression,
+    Filterable,
+    FilterProperty,
+    field,
+    render,
+)
+from ucli.models import Entry, Item, Record
 from ucli.transport import Page, Transport
+
+BY_ID = FilterProperty(name="id", type="UUID", functions=EQUALITY)
+"""An item's ID, as most lists can be filtered by it."""
+BY_NAME = FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE)
+"""An item's name, as most lists can be filtered by it."""
+BY_ORIGIN = FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY)
+"""Where an item came from, as many lists can be filtered by it."""
 
 
 class Endpoint(Record):
@@ -24,7 +40,7 @@ class Endpoint(Record):
     API reference says; not for an endpoint that counts every item."""
 
 
-class Listing[S: Item]:
+class Listing[S: Entry]:
     """The list at ``endpoint``, whose pages are parsed as ``page``."""
 
     def __init__(
@@ -49,6 +65,10 @@ class Listing[S: Item]:
             limit=limit,
             total_counts_filter=self._endpoint.total_counts_filter,
         )
+
+
+class Identified[S: Item](Listing[S]):
+    """A list whose items have IDs, and names to find them by."""
 
     async def find(self, name: str) -> S:
         """The one item named ``name``; none or more than one is refused."""
@@ -78,7 +98,7 @@ class Listing[S: Item]:
         return field("name").eq(name)
 
 
-class Detailed[S: Item, D](Listing[S]):
+class Detailed[S: Item, D](Identified[S]):
     """A list whose items can each be read in full, parsed as ``details``."""
 
     def __init__(

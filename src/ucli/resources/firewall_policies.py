@@ -26,7 +26,7 @@ from uuid import UUID
 from pydantic import Field, TypeAdapter
 
 from ucli.errors import InputError, UnwritableError
-from ucli.filters import EQUALITY, LIKE, Filterable, FilterProperty
+from ucli.filters import EQUALITY, Filterable, FilterProperty
 from ucli.models import Metadata, Payload, Record, SetOf, Settings, WriteModel
 from ucli.resources.devices import MacAddress
 from ucli.resources.editable import (
@@ -36,7 +36,7 @@ from ucli.resources.editable import (
     unchanged,
 )
 from ucli.resources.firewall_zones import FirewallZoneId
-from ucli.resources.listing import Endpoint
+from ucli.resources.listing import BY_ID, BY_NAME, BY_ORIGIN, Endpoint
 from ucli.resources.networks import NetworkId
 from ucli.resources.ordering import Placement, placed
 from ucli.resources.sites import SiteId
@@ -708,11 +708,11 @@ class FirewallPolicyOrderingWrite(_Ordering, WriteModel):
 
 FIREWALL_POLICY_FILTERS = Filterable(
     properties=(
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
-        FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
+        BY_ID,
+        BY_NAME,
         FilterProperty(name="source.zoneId", type="UUID", functions=EQUALITY),
         FilterProperty(name="destination.zoneId", type="UUID", functions=EQUALITY),
-        FilterProperty(name="metadata.origin", type="STRING", functions=EQUALITY),
+        BY_ORIGIN,
     )
 )
 

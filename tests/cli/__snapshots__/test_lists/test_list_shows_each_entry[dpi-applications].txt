@@ -1,0 +1,6 @@
+exit code: 0
+--- stdout ---
+ID  NAME
+3   ICQ
+5   DingTalk
+--- stderr ---

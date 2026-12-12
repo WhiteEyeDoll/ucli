@@ -1,0 +1,5 @@
+exit code: 0
+--- stdout ---
+NAME  TYPE       ENABLED  ORIGIN        ID
+home  WIREGUARD  true     USER_DEFINED  00000000-0000-4000-8000-000000000101
+--- stderr ---

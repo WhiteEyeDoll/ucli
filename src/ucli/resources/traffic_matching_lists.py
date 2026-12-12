@@ -13,7 +13,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, Field, TypeAdapter
 
-from ucli.filters import EQUALITY, LIKE, Filterable, FilterProperty
+from ucli.filters import Filterable
 from ucli.models import Settings, WriteModel
 from ucli.resources.editable import (
     Editable,
@@ -21,7 +21,7 @@ from ucli.resources.editable import (
     kept_by_console,
     unchanged,
 )
-from ucli.resources.listing import Endpoint
+from ucli.resources.listing import BY_ID, BY_NAME, Endpoint
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
 
@@ -203,8 +203,8 @@ type TrafficMatchingList = Annotated[
 
 TRAFFIC_MATCHING_LIST_FILTERS = Filterable(
     properties=(
-        FilterProperty(name="id", type="UUID", functions=EQUALITY),
-        FilterProperty(name="name", type="STRING", functions=EQUALITY | LIKE),
+        BY_ID,
+        BY_NAME,
     )
 )
 
