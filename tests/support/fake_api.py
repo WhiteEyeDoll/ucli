@@ -1040,6 +1040,11 @@ class FakeApi:
                 "GET",
                 self._statistics,
             ),
+            (
+                r"sites/([^/]+)/devices/([^/]+)/interfaces/ports/([^/]+)/actions",
+                "POST",
+                self._port_action,
+            ),
             *self._traffic_matching_lists.routes(
                 r"sites/([^/]+)/traffic-matching-lists", writable=True
             ),
@@ -1057,6 +1062,32 @@ class FakeApi:
     ) -> httpx.Response:
         adopted = device_id in self._devices.by_site.get(site_id, {})
         return _json(DEVICE_STATISTICS) if adopted else _missing()
+
+    def _port_action(self, request: httpx.Request, *where: str) -> httpx.Response:
+        # The test server's refusals, each checked against it.
+        site_id, device_id, port_idx = where
+        device = self._devices.by_site.get(site_id, {}).get(device_id)
+        if device is None:
+            return _missing()
+        if json.loads(request.content) != {"action": "POWER_CYCLE"}:
+            return _error(400, "api.request.unknown-type-id", "Invalid $.action value")
+        interfaces = device["interfaces"]
+        assert isinstance(interfaces, dict)
+        ports = interfaces.get("ports")
+        if not ports:
+            return _error(404, "api.device.has-no-ports", "Device does not have ports")
+        port = next((port for port in ports if str(port["idx"]) == port_idx), None)
+        if port is None:
+            return _error(
+                404,
+                "api.device.port.not-exists",
+                f"Port with idx={port_idx} does not exist",
+            )
+        if "poe" not in port:
+            return _error(
+                422, "api.device.port.poe-not-supported", "Port does not support PoE"
+            )
+        return httpx.Response(200)
 
     def _references(
         self, _: httpx.Request, site_id: str, network_id: str

@@ -1,5 +1,6 @@
-"""Creating, changing, deleting, and reordering, confirmed: what each sends,
-what its callbacks see, and that a refusal leaves everything unsent."""
+"""Creating, changing, reordering, and acting, such as deleting, confirmed:
+what each sends, what its callbacks see, and that a refusal leaves
+everything unsent."""
 
 from collections.abc import Awaitable, Callable
 from uuid import UUID
@@ -75,13 +76,16 @@ async def test_a_change_that_changes_nothing_asks_and_sends_nothing(
     assert writes(api) == []
 
 
-async def test_a_delete_shows_what_it_deletes(
+async def test_an_action_shows_what_it_acts_on(
     networks: Networks, api: FakeApi, iot: UUID
 ) -> None:
     shown: list[str] = []
 
-    deleted = await changes.delete(
-        networks, iot, confirm=lambda network: shown.append(network.name)
+    deleted = await changes.act(
+        networks,
+        iot,
+        lambda: networks.delete(iot),
+        confirm=lambda network: shown.append(network.name),
     )
 
     assert shown == ["iot"] == [deleted.name]
@@ -99,11 +103,13 @@ def _change(networks: Networks, network_id: UUID) -> Awaitable[object]:
     return changes.change(networks, network_id, changed=moved, confirm=refuse)
 
 
-def _delete(networks: Networks, network_id: UUID) -> Awaitable[object]:
-    return changes.delete(networks, network_id, confirm=refuse)
+def _act(networks: Networks, network_id: UUID) -> Awaitable[object]:
+    return changes.act(
+        networks, network_id, lambda: networks.delete(network_id), confirm=refuse
+    )
 
 
-@pytest.mark.parametrize("operation", [_create, _change, _delete])
+@pytest.mark.parametrize("operation", [_create, _change, _act])
 async def test_a_refusal_sends_nothing(
     networks: Networks,
     api: FakeApi,

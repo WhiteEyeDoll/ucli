@@ -2,8 +2,8 @@
 adopted, and those the console sees pending adoption, read only.
 
 The commands come from ``ucli.cli.resources``; what is a device's own is
-here: its columns, its ports and radios, shown as tables of their own, and
-``statistics``.
+here: its columns, its ports and radios, shown as tables of their own,
+``statistics``, and ``power-cycle``, which acts on a port.
 """
 
 import asyncio
@@ -13,11 +13,19 @@ from uuid import UUID
 
 import typer
 
+from ucli.application import changes
 from ucli.application.console import Console
 from ucli.application.documents import document
+from ucli.cli.editing import confirm, require_confirmation
 from ucli.cli.invocation import current
 from ucli.cli.output import Table, View, flatten, show, text
-from ucli.cli.resources import ListingKind, ReadableKind, add_listing, add_reading
+from ucli.cli.resources import (
+    YES_OPTION,
+    ListingKind,
+    ReadableKind,
+    add_listing,
+    add_reading,
+)
 from ucli.resources.devices import (
     Device,
     Devices,
@@ -25,6 +33,7 @@ from ucli.resources.devices import (
     DeviceSummary,
     PendingDevice,
     PendingDevices,
+    PortPowerCycle,
 )
 
 
@@ -149,6 +158,46 @@ def statistics(
             )
         )
     show(invocation.output, document(latest), *views)
+
+
+@app.command("power-cycle")
+def power_cycle(
+    context: typer.Context,
+    device: Annotated[str, DEVICES.argument()],
+    port: Annotated[
+        int, typer.Argument(min=1, help="The port's index, as `get` shows it.")
+    ],
+    *,
+    yes: Annotated[bool, YES_OPTION] = False,
+) -> None:
+    """Cut a port's PoE power and restore it, restarting what it powers."""
+    invocation = current(context)
+    require_confirmation(invocation, yes=yes)
+
+    async def cycled() -> Device:
+        async with invocation.console() as console:
+            devices = await console.devices()
+            device_id = await devices.resolve(device)
+
+            def confirmed(shown: Device) -> None:
+                confirm(
+                    invocation,
+                    f"Port {port} of the device '{shown.name}' will lose its PoE "
+                    "power for a moment, and what it powers will restart.",
+                    yes=yes,
+                )
+
+            return await changes.act(
+                devices,
+                device_id,
+                lambda: devices.port_action(
+                    device_id, port, action=PortPowerCycle(action="POWER_CYCLE")
+                ),
+                confirm=confirmed,
+            )
+
+    shown = asyncio.run(cycled())
+    typer.echo(f"Power-cycled port {port} of the device '{shown.name}'.", err=True)
 
 
 pending = typer.Typer(

@@ -231,3 +231,19 @@ evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
 handling = """
 ucli sends the filter as given and lists what the console answers; the live
 suite records it."""
+
+[port-action-needs-online-device]
+kind = "behaviour"
+schema = "Port action request"
+behaviour = """
+A port action on a device that is not online, such as a switch the server is
+provisioning again after one of its networks changed, is refused with 422
+api.device.invalid-state, whatever the port, before the port is checked;
+the specification lists no such refusal. A device being provisioned again
+may be refused so for a moment even after the list of devices shows it
+online."""
+evidence = "The test server, UniFi OS Server 6.0.24 with Network 10.6.109."
+handling = """
+ucli reports it as the API's refusal, as any other; the live suite tries a
+port action again until the server no longer refuses it for the device's
+state."""

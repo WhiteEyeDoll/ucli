@@ -4,8 +4,8 @@ switches, and access points.
 A list shows each device's overview, a ``DeviceSummary``, whose ``features``
 and ``interfaces`` name what it has; a get shows its details, a ``Device``,
 with its ports and radios; and its latest statistics, a ``DeviceStatistics``.
-Devices are read here; adopting, removing, and restarting one are not in
-ucli yet.
+A port takes an action: a PoE power cycle, ``PortPowerCycle``, its only one.
+Adopting, removing, and restarting a device are not in ucli yet.
 
 The devices pending adoption are the console's, not a site's: a
 ``PendingDevice`` has no ID until a site adopts it, and its MAC address tells
@@ -29,7 +29,7 @@ from ucli.filters import (
     Filterable,
     FilterProperty,
 )
-from ucli.models import Entry, Item, Metadata, Payload, ResourceId, SetOf
+from ucli.models import Entry, Item, Metadata, Payload, ResourceId, SetOf, WriteModel
 from ucli.resources.listing import BY_ID, BY_NAME, Detailed, Endpoint, Listing
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
@@ -231,6 +231,13 @@ class DeviceStatistics(Payload):
     interfaces: InterfaceStatistics
 
 
+class PortPowerCycle(WriteModel):
+    """Cut a port's PoE power and restore it, which restarts what the port
+    powers."""
+
+    action: Literal["POWER_CYCLE"]
+
+
 _HARDWARE_FILTERS = (
     FilterProperty(name="macAddress", type="STRING", functions=EQUALITY),
     FilterProperty(name="ipAddress", type="STRING", functions=EQUALITY),
@@ -277,6 +284,17 @@ class Devices(Detailed[DeviceSummary, Device]):
             ),
             page=_PAGE,
             details=_DEVICE,
+        )
+
+    async def port_action(
+        self, device_id: DeviceId, port_idx: int, /, *, action: PortPowerCycle
+    ) -> None:
+        """Have port ``port_idx`` of the device ``device_id`` take
+        ``action``; the console refuses a port that cannot, such as one
+        without PoE for a power cycle."""
+        await self._transport.perform(
+            f"{self._item(device_id)}/interfaces/ports/{port_idx}/actions",
+            body=action,
         )
 
     async def statistics(self, device_id: DeviceId, /) -> DeviceStatistics:

@@ -108,6 +108,7 @@ UNIONS: list[tuple[TypeAliasType | type[BaseModel], str]] = [
     (vpn.VpnServer, "VPN server overview"),
     (vpn.TunnelMetadata, "Site-to-site VPN tunnel metadata"),
     (switching.Lag, "LAG details"),
+    (devices.PortPowerCycle, "Port action request"),
 ]
 
 # Every other model, against its schema.

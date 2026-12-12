@@ -1,15 +1,18 @@
-"""Devices: their overviews, details, and latest statistics, and filtering
-by what they have."""
+"""Devices: their overviews, details, and latest statistics, filtering by
+what they have, and their ports' actions."""
 
+import json
 from uuid import UUID
 
 import pytest
 
 from tests.support.fake_api import DEVICES, SITE_ID, FakeApi
 from ucli.client import Client
-from ucli.errors import NotFoundError, ResponseError
+from ucli.errors import ApiError, NotFoundError, ResponseError, UcliError
 from ucli.filters import field
-from ucli.resources.devices import Devices, DeviceSummary
+from ucli.resources.devices import Devices, DeviceSummary, PortPowerCycle
+
+POWER_CYCLE = PortPowerCycle(action="POWER_CYCLE")
 
 
 @pytest.fixture
@@ -89,3 +92,31 @@ async def test_no_statistics_are_read_of_a_device_not_adopted(
 ) -> None:
     with pytest.raises(NotFoundError):
         await devices.statistics(UUID(int=1))
+
+
+async def test_a_port_is_power_cycled(devices: Devices, api: FakeApi) -> None:
+    switch = await devices.resolve("Switch")
+
+    await devices.port_action(switch, 2, action=POWER_CYCLE)
+
+    [sent] = [request for request in api.requests if request.method == "POST"]
+    assert sent.url.path.endswith(f"/devices/{switch}/interfaces/ports/2/actions")
+    assert json.loads(sent.content) == {"action": "POWER_CYCLE"}
+
+
+@pytest.mark.parametrize(
+    ("device", "port", "refused"),
+    [
+        ("Switch", 1, ApiError),
+        ("Switch", 9, NotFoundError),
+        ("Hall", 1, NotFoundError),
+    ],
+    ids=["no PoE", "no such port", "no ports"],
+)
+async def test_the_console_refuses_a_port_that_cannot_power_cycle(
+    devices: Devices, device: str, port: int, refused: type[UcliError]
+) -> None:
+    with pytest.raises(refused):
+        await devices.port_action(
+            await devices.resolve(device), port, action=POWER_CYCLE
+        )

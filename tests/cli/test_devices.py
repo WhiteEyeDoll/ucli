@@ -1,5 +1,5 @@
-"""``ucli devices``: reading the devices a site has adopted, and their latest
-statistics."""
+"""``ucli devices``: reading the devices a site has adopted and their latest
+statistics, and power-cycling a port, confirmed."""
 
 import json
 
@@ -8,6 +8,7 @@ import pytest
 from tests.cli.conftest import Ucli
 from tests.support.fake_api import DEVICE_STATISTICS, DEVICES, FakeApi
 from tests.support.snapshots import render_result
+from tests.support.terminal import ScriptedTerminal
 
 pytestmark = pytest.mark.usefixtures("home")
 
@@ -61,3 +62,52 @@ def test_statistics_as_json_hold_the_apis_shape(ucli: Ucli):
     result = ucli("-o", "json", "devices", "statistics", "Switch")
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == DEVICE_STATISTICS
+
+
+def posts(api: FakeApi) -> list[str]:
+    return [r.url.path for r in api.requests if r.method == "POST"]
+
+
+def test_power_cycle_asks_first(ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal):
+    terminal.confirmations = [True]
+
+    result = ucli("devices", "power-cycle", "Switch", "2")
+
+    assert result.exit_code == 0, result.output
+    assert "Port 2 of the device 'Switch' will lose its PoE power" in result.stderr
+    assert "Power-cycled port 2 of the device 'Switch'." in result.stderr
+    assert [path.rsplit("/", 3)[-3:] for path in posts(api)] == [
+        ["ports", "2", "actions"]
+    ]
+
+
+def test_power_cycle_declined_sends_nothing(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    terminal.confirmations = [False]
+
+    result = ucli("devices", "power-cycle", "Switch", "2")
+
+    assert result.exit_code != 0
+    assert posts(api) == []
+
+
+def test_power_cycle_with_nobody_to_confirm_is_refused_before_connecting(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    terminal.is_interactive = False
+
+    result = ucli("devices", "power-cycle", "Switch", "2")
+
+    assert result.exit_code == 2
+    assert "give --yes" in result.stderr
+    assert api.requests == []
+
+
+def test_power_cycle_of_a_port_without_poe_shows_the_consoles_refusal(ucli: Ucli):
+    result = ucli("devices", "power-cycle", "Switch", "1", "--yes")
+
+    assert result.exit_code != 0
+    assert "Port does not support PoE (api.device.port.poe-not-supported)" in (
+        result.stderr
+    )

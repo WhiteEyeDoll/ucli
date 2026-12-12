@@ -1,5 +1,6 @@
-"""Creating, changing, deleting, and reordering a resource, each confirmed
-before it is sent, the same way for every resource.
+"""Creating, changing, reordering, and acting on a resource, such as
+deleting it, each confirmed before it is sent, the same way for every
+resource.
 
 What only a front end can do, asking a person or running their editor,
 reaches a change as a callback. A callback may block, so it runs in a worker
@@ -8,7 +9,7 @@ sent.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 from uuid import UUID
 
@@ -34,12 +35,10 @@ class Changeable[D, W](Protocol):
     async def update(self, resource_id: UUID, write: W, /) -> D: ...
 
 
-class Deletable[D](Protocol):
-    """A resource whose items are read and deleted."""
+class Readable[D](Protocol):
+    """A resource whose items are read one at a time."""
 
     async def get(self, resource_id: UUID, /) -> D: ...
-
-    async def delete(self, resource_id: UUID, /) -> None: ...
 
 
 class Reorderable[O](Protocol):
@@ -81,14 +80,19 @@ async def change[D, W](
     return await resource.update(resource_id, after)
 
 
-async def delete[D](
-    resource: Deletable[D], resource_id: UUID, *, confirm: Callable[[D], None]
+async def act[D](
+    resource: Readable[D],
+    resource_id: UUID,
+    action: Callable[[], Awaitable[object]],
+    *,
+    confirm: Callable[[D], None],
 ) -> D:
-    """Delete the item ``resource_id`` once ``confirm``, shown it, lets it
-    through; returns what was deleted."""
+    """Do ``action`` to the item ``resource_id``, such as delete it, once
+    ``confirm``, shown the item, lets it through; returns the item as it was
+    before."""
     item = await resource.get(resource_id)
     await asyncio.to_thread(confirm, item)
-    await resource.delete(resource_id)
+    await action()
     return item
 
 

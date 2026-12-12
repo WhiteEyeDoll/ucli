@@ -242,6 +242,11 @@ class Transport:
         response = await self._request(method, path, params=params, body=body)
         return _parse(parsed, response.content)
 
+    async def perform(self, path: str, *, body: WriteModel) -> None:
+        """Post the action ``body`` to ``path``, once; the console answers
+        with nothing to read."""
+        await self._request("POST", path, body=body)
+
     async def delete(self, path: str, *, params: Parameters | None = None) -> None:
         """Delete the resource at ``path``, once."""
         await self._request("DELETE", path, params=params)
