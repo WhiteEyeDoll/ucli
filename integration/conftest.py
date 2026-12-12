@@ -14,6 +14,7 @@ import os
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -29,8 +30,9 @@ from integration.server import (
     state_directory,
 )
 from ucli.client import Client
-from ucli.errors import ApiError
-from ucli.filters import field
+from ucli.errors import ApiError, UcliError
+from ucli.filters import Expression, field
+from ucli.resources.editable import Editable
 from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
 from ucli.transport import Trust
@@ -128,27 +130,65 @@ async def internal_zone(zones: FirewallZones) -> UUID:
 
 @pytest.fixture(scope="session", autouse=True)
 def leave_nothing(server: ServerState, tag: str) -> Iterator[None]:
-    """Delete what this run created, whatever its tests left."""
+    """Delete what this run created, whatever its tests left, and fail if
+    anything stays."""
     yield
+    left = asyncio.run(clean(server, tag))
+    if left:
+        pytest.fail(f"The run left {', '.join(left)} on the test server.")
 
-    async def clean() -> None:
-        async with client_of(server) as session:
-            site_id = UUID(server.site_id)
-            created = field("name").like(f"{PREFIX}-{tag}-*")
-            # Policies before the zones they refer to, and zones before
-            # networks: a zone's networks go back to Internal.
-            for resource, made in [
-                (session.firewall_policies(site_id), created),
-                (session.firewall_zones(site_id), created),
-                (session.networks(site_id), created),
-                (
-                    session.dns_policies(site_id),
-                    field("domain").like(f"{PREFIX}-{tag}-*"),
-                ),
-                (session.traffic_matching_lists(site_id), created),
-                (session.acl_rules(site_id), created),
-            ]:
-                for item in await resource.list(where=made):
-                    await resource.delete(item.id)
 
-    asyncio.run(clean())
+async def clean(server: ServerState, tag: str) -> list[str]:
+    """Delete what the run ``tag`` created; what could not be deleted.
+
+    Each item is deleted on its own, so one refusal leaves the rest to go,
+    and the whole is tried again a few times: the server refuses some
+    requests for a moment after another change, such as listing zones after
+    a network is deleted (spec/known-differences.toml,
+    deleted-network-in-zone).
+    """
+    left: list[str] = []
+    async with client_of(server) as session:
+        site_id = UUID(server.site_id)
+        created = field("name").like(f"{PREFIX}-{tag}-*")
+        # Policies before the zones they refer to, and zones before
+        # networks: a zone's networks go back to Internal.
+        resources = [
+            (session.firewall_policies(site_id), created),
+            (session.firewall_zones(site_id), created),
+            (session.networks(site_id), created),
+            (
+                session.dns_policies(site_id),
+                field("domain").like(f"{PREFIX}-{tag}-*"),
+            ),
+            (session.traffic_matching_lists(site_id), created),
+            (session.acl_rules(site_id), created),
+        ]
+        for _ in range(5):
+            left = [
+                gone
+                for resource, made in resources
+                for gone in await _delete_each(resource, made)
+            ]
+            if not left:
+                break
+            await asyncio.sleep(2)
+    return left
+
+
+async def _delete_each(
+    resource: Editable[Any, Any, Any], made: Expression
+) -> list[str]:
+    """Delete each item of ``resource`` that ``made`` matches; what could
+    not be listed or deleted."""
+    try:
+        items = await resource.list(where=made)
+    except UcliError as error:
+        return [f"an unlisted {type(resource).__name__} ({error.code})"]
+    left = []
+    for item in items:
+        try:
+            await resource.delete(item.id)
+        except UcliError as error:
+            left.append(f"{type(resource).__name__} {item.id} ({error.code})")
+    return left
