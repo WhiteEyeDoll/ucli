@@ -3,11 +3,12 @@ adopted, and those the console sees pending adoption, read only.
 
 The commands come from ``ucli.cli.resources``; what is a device's own is
 here: its columns, its ports and radios, shown as tables of their own,
-``statistics``, and ``power-cycle``, which acts on a port.
+``statistics``; ``adopt``, ``restart``, and ``remove``, which change a
+device; and ``power-cycle``, which acts on a port.
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Annotated
 from uuid import UUID
 
@@ -16,8 +17,8 @@ import typer
 from ucli.application import changes
 from ucli.application.console import Console
 from ucli.application.documents import document
-from ucli.cli.editing import confirm, require_confirmation
-from ucli.cli.invocation import current
+from ucli.cli.editing import confirm, confirm_by_typing, require_confirmation
+from ucli.cli.invocation import Invocation, current
 from ucli.cli.output import Table, View, flatten, show, text
 from ucli.cli.resources import (
     YES_OPTION,
@@ -28,6 +29,8 @@ from ucli.cli.resources import (
 )
 from ucli.resources.devices import (
     Device,
+    DeviceAdoption,
+    DeviceRestart,
     Devices,
     DeviceStatistics,
     DeviceSummary,
@@ -160,6 +163,118 @@ def statistics(
     show(invocation.output, document(latest), *views)
 
 
+@app.command("adopt")
+def adopt(
+    context: typer.Context,
+    mac_address: Annotated[
+        str,
+        typer.Argument(
+            metavar="MAC-ADDRESS",
+            help="The MAC address of a device pending adoption, as "
+            "`pending-devices list` shows it.",
+        ),
+    ],
+    *,
+    ignore_device_limit: Annotated[
+        bool,
+        typer.Option(help="Adopt it even if the site has as many devices as it may."),
+    ] = False,
+    yes: Annotated[bool, YES_OPTION] = False,
+) -> None:
+    """Adopt a device pending adoption into the site."""
+    invocation = current(context)
+    require_confirmation(invocation, yes=yes)
+
+    async def adopted() -> Device:
+        async with invocation.console() as console:
+            pending = console.client.pending_devices
+
+            def confirmed(shown: PendingDevice) -> None:
+                confirm(
+                    invocation,
+                    f"The {shown.model} at {shown.ip_address}, "
+                    f"{shown.mac_address}, will be adopted into the site.",
+                    yes=yes,
+                )
+
+            async def adopt_it(shown: PendingDevice) -> Device:
+                devices = await console.devices()
+                return await devices.adopt(
+                    DeviceAdoption(
+                        mac_address=shown.mac_address,
+                        ignore_device_limit=ignore_device_limit,
+                    )
+                )
+
+            return await changes.act(
+                lambda: pending.find(mac_address), adopt_it, confirm=confirmed
+            )
+
+    device = asyncio.run(adopted())
+    typer.echo(
+        f"Adopting the device '{device.name}', {device.id}; it is {device.state}.",
+        err=True,
+    )
+
+
+@app.command("restart")
+def restart(
+    context: typer.Context,
+    device: Annotated[str, DEVICES.argument()],
+    *,
+    yes: Annotated[bool, YES_OPTION] = False,
+) -> None:
+    """Restart a device; it is offline until it is back."""
+
+    def confirmed(invocation: Invocation, shown: Device) -> None:
+        confirm(
+            invocation,
+            f"The device '{shown.name}' will restart, and be offline until it is back.",
+            yes=yes,
+        )
+
+    shown = _change(
+        context,
+        device,
+        lambda devices, device_id: devices.act(
+            device_id, action=DeviceRestart(action="RESTART")
+        ),
+        confirmed=confirmed,
+        yes=yes,
+    )
+    typer.echo(f"Restarting the device '{shown.name}'.", err=True)
+
+
+@app.command("remove")
+def remove(
+    context: typer.Context,
+    device: Annotated[str, DEVICES.argument()],
+    *,
+    yes: Annotated[bool, YES_OPTION] = False,
+) -> None:
+    """Remove a device from the site; one that is online is reset to factory
+    defaults."""
+
+    def confirmed(invocation: Invocation, shown: Device) -> None:
+        confirm_by_typing(
+            invocation,
+            f"The device '{shown.name}' ({shown.model}, {shown.id}) will be removed "
+            "from the site and, if it is online, reset to factory defaults.",
+            asked="Type the device's name to remove it",
+            expected=shown.name,
+            yes=yes,
+        )
+
+    shown = _change(
+        context,
+        device,
+        lambda devices, device_id: devices.remove(device_id),
+        confirmed=confirmed,
+        yes=yes,
+    )
+    typer.echo(f"Removed the device '{shown.name}'.", err=True)
+
+
 @app.command("power-cycle")
 def power_cycle(
     context: typer.Context,
@@ -171,32 +286,56 @@ def power_cycle(
     yes: Annotated[bool, YES_OPTION] = False,
 ) -> None:
     """Cut a port's PoE power and restore it, restarting what it powers."""
+
+    def confirmed(invocation: Invocation, shown: Device) -> None:
+        confirm(
+            invocation,
+            f"Port {port} of the device '{shown.name}' will lose its PoE power for "
+            "a moment, and what it powers will restart.",
+            yes=yes,
+        )
+
+    shown = _change(
+        context,
+        device,
+        lambda devices, device_id: devices.port_action(
+            device_id, port, action=PortPowerCycle(action="POWER_CYCLE")
+        ),
+        confirmed=confirmed,
+        yes=yes,
+    )
+    typer.echo(f"Power-cycled port {port} of the device '{shown.name}'.", err=True)
+
+
+def _change(
+    context: typer.Context,
+    reference: str,
+    change: Callable[[Devices, UUID], Awaitable[None]],
+    *,
+    confirmed: Callable[[Invocation, Device], None],
+    yes: bool,
+) -> Device:
+    """Make ``change`` to the device ``reference`` names, once ``confirmed``
+    lets it through after showing the device; the device as it was."""
     invocation = current(context)
     require_confirmation(invocation, yes=yes)
 
-    async def cycled() -> Device:
+    async def changed() -> Device:
         async with invocation.console() as console:
             devices = await console.devices()
-            device_id = await devices.resolve(device)
+            device_id = await devices.resolve(reference)
 
-            def confirmed(shown: Device) -> None:
-                confirm(
-                    invocation,
-                    f"Port {port} of the device '{shown.name}' will lose its PoE "
-                    "power for a moment, and what it powers will restart.",
-                    yes=yes,
-                )
-
-            async def cycle(shown: Device) -> Device:
-                await devices.port_action(
-                    device_id, port, action=PortPowerCycle(action="POWER_CYCLE")
-                )
+            async def make(shown: Device) -> Device:
+                await change(devices, device_id)
                 return shown
 
-            return await changes.act(devices, device_id, cycle, confirm=confirmed)
+            return await changes.act(
+                lambda: devices.get(device_id),
+                make,
+                confirm=lambda shown: confirmed(invocation, shown),
+            )
 
-    shown = asyncio.run(cycled())
-    typer.echo(f"Power-cycled port {port} of the device '{shown.name}'.", err=True)
+    return asyncio.run(changed())
 
 
 pending = typer.Typer(

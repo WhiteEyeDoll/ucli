@@ -4,8 +4,10 @@ switches, and access points.
 A list shows each device's overview, a ``DeviceSummary``, whose ``features``
 and ``interfaces`` name what it has; a get shows its details, a ``Device``,
 with its ports and radios; and its latest statistics, a ``DeviceStatistics``.
-A port takes an action: a PoE power cycle, ``PortPowerCycle``, its only one.
-Adopting, removing, and restarting a device are not in ucli yet.
+A device pending adoption is adopted by its MAC address, a
+``DeviceAdoption``; an adopted one is removed, which resets it to factory
+defaults if it is online, or restarted, a ``DeviceRestart``. A port takes an
+action: a PoE power cycle, ``PortPowerCycle``, its only one.
 
 The devices pending adoption are the console's, not a site's: a
 ``PendingDevice`` has no ID until a site adopts it, and its MAC address tells
@@ -18,6 +20,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, AwareDatetime, Field, TypeAdapter
 
+from ucli.errors import NotFoundError
 from ucli.filters import (
     EMPTINESS,
     EQUALITY,
@@ -28,6 +31,7 @@ from ucli.filters import (
     SAME,
     Filterable,
     FilterProperty,
+    field,
 )
 from ucli.models import Entry, Item, Metadata, Payload, ResourceId, SetOf, WriteModel
 from ucli.resources.listing import BY_ID, BY_NAME, Detailed, Endpoint, Listing
@@ -231,6 +235,22 @@ class DeviceStatistics(Payload):
     interfaces: InterfaceStatistics
 
 
+class DeviceAdoption(WriteModel):
+    """A device pending adoption, for a site to adopt."""
+
+    mac_address: MacAddress
+    """The MAC address of the device to adopt."""
+    ignore_device_limit: bool
+    """Whether to adopt the device even if the site has as many devices as
+    it may."""
+
+
+class DeviceRestart(WriteModel):
+    """Restart a device."""
+
+    action: Literal["RESTART"]
+
+
 class PortPowerCycle(WriteModel):
     """Cut a port's PoE power and restore it, which restarts what the port
     powers."""
@@ -286,6 +306,22 @@ class Devices(Detailed[DeviceSummary, Device]):
             details=_DEVICE,
         )
 
+    async def adopt(self, adoption: DeviceAdoption, /) -> Device:
+        """Adopt the device pending adoption that ``adoption`` names; the
+        device as the console then has it, still being adopted."""
+        return await self._transport.send(
+            "POST", self._endpoint.path, body=adoption, parsed=_DEVICE
+        )
+
+    async def remove(self, device_id: DeviceId, /) -> None:
+        """Remove the device ``device_id`` from the site; one that is online
+        is reset to factory defaults, and is then pending adoption."""
+        await self._transport.delete(self._item(device_id))
+
+    async def act(self, device_id: DeviceId, /, *, action: DeviceRestart) -> None:
+        """Have the device ``device_id`` take ``action``, such as restart."""
+        await self._transport.perform(f"{self._item(device_id)}/actions", body=action)
+
     async def port_action(
         self, device_id: DeviceId, port_idx: int, /, *, action: PortPowerCycle
     ) -> None:
@@ -317,3 +353,12 @@ class PendingDevices(Listing[PendingDevice]):
             ),
             page=TypeAdapter(Page[PendingDevice]),
         )
+
+    async def find(self, mac_address: MacAddress) -> PendingDevice:
+        """The device pending adoption whose MAC address is ``mac_address``."""
+        found = await self.list(where=field("macAddress").eq(mac_address))
+        if not found:
+            raise NotFoundError(
+                f"No device pending adoption has the MAC address '{mac_address}'."
+            )
+        return found[0]

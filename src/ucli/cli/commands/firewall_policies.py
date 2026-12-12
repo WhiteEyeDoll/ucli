@@ -190,8 +190,7 @@ def logging(
                 )
 
             return await changes.act(
-                policies,
-                policy_id,
+                lambda: policies.get(policy_id),
                 lambda _: policies.patch(policy_id, patch),
                 confirm=confirmed,
             )

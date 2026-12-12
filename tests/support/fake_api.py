@@ -1004,6 +1004,8 @@ class FakeApi:
         self.dns_policies = self._dns_policies.by_site
         """Each site's DNS policies, by ID, in their wire form."""
         self.references: dict[str, Wire] = {}
+        self.pending_devices = [dict(wire) for wire in PENDING_DEVICES]
+        """The devices pending adoption, which an adoption takes from."""
         self.requests: list[httpx.Request] = []
 
     def transport(self) -> httpx.MockTransport:
@@ -1073,7 +1075,14 @@ class FakeApi:
         return [
             ("info", "GET", lambda _: _json({"applicationVersion": "11.1.61"})),
             ("sites", "GET", lambda request: _page(request, self.sites)),
-            ("pending-devices", "GET", lambda request: _page(request, PENDING_DEVICES)),
+            (
+                "pending-devices",
+                "GET",
+                lambda request: _page(request, self.pending_devices),
+            ),
+            (r"sites/([^/]+)/devices", "POST", self._adopted),
+            (r"sites/([^/]+)/devices/([^/]+)", "DELETE", self._devices.deleted),
+            (r"sites/([^/]+)/devices/([^/]+)/actions", "POST", self._device_action),
             *(
                 (
                     path,
@@ -1125,6 +1134,48 @@ class FakeApi:
                 self._policy_patched,
             ),
         ]
+
+    def _adopted(self, request: httpx.Request, site_id: str) -> httpx.Response:
+        # The test server's answers, each checked against it: an adopted
+        # device keeps its ID, here numbered, and is named by its model.
+        if site_id not in self._devices.by_site:
+            return _missing()
+        mac_address = json.loads(request.content)["macAddress"]
+        found = [d for d in self.pending_devices if d["macAddress"] == mac_address]
+        if not found:
+            return _error(
+                400,
+                "api.device.adoption.unknown-device",
+                f"Unknown device with MAC address {mac_address}",
+            )
+        [pending] = found
+        self.pending_devices.remove(pending)
+        device_id = self._devices.add(
+            {
+                "macAddress": mac_address,
+                "ipAddress": pending["ipAddress"],
+                "name": pending["model"],
+                "model": pending["model"],
+                "supported": pending["supported"],
+                "state": "ADOPTING",
+                "firmwareUpdatable": pending["firmwareUpdatable"],
+                "configurationId": "0000000000000000",
+                "adoptedAt": "2026-01-02T04:05:06Z",
+                "features": {},
+                "interfaces": {},
+            },
+            site_id,
+        )
+        return _json(self._devices.by_site[site_id][device_id])
+
+    def _device_action(
+        self, request: httpx.Request, site_id: str, device_id: str
+    ) -> httpx.Response:
+        if device_id not in self._devices.by_site.get(site_id, {}):
+            return _missing()
+        if json.loads(request.content) != {"action": "RESTART"}:
+            return _error(400, "api.request.unknown-type-id", "Invalid $.action value")
+        return httpx.Response(200)
 
     def _statistics(
         self, _: httpx.Request, site_id: str, device_id: str

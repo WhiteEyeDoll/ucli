@@ -111,3 +111,65 @@ def test_power_cycle_of_a_port_without_poe_shows_the_consoles_refusal(ucli: Ucli
     assert "Port does not support PoE (api.device.port.poe-not-supported)" in (
         result.stderr
     )
+
+
+def test_adopt_shows_the_pending_device_first(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    terminal.confirmations = [True]
+
+    result = ucli("devices", "adopt", "00:00:5e:00:53:21")
+
+    assert result.exit_code == 0, result.output
+    assert "The U7 Pro at 192.0.2.21, 00:00:5e:00:53:21, will be adopted" in (
+        result.stderr
+    )
+    assert "Adopting the device 'U7 Pro'" in result.stderr
+    assert "it is ADOPTING." in result.stderr
+    assert posts(api)[-1].endswith("/devices")
+
+
+def test_adopt_of_a_device_not_pending_asks_nothing(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    result = ucli("devices", "adopt", "00:00:5e:00:53:99")
+
+    assert result.exit_code != 0
+    assert "No device pending adoption has the MAC address" in result.stderr
+    assert terminal.asked == []
+    assert posts(api) == []
+
+
+def test_restart_asks_first(ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal):
+    terminal.confirmations = [True]
+
+    result = ucli("devices", "restart", "Switch")
+
+    assert result.exit_code == 0, result.output
+    assert "The device 'Switch' will restart" in result.stderr
+    assert posts(api)[-1].endswith("/actions")
+
+
+def test_remove_needs_the_devices_name_typed(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    terminal.answers = ["Switch"]
+
+    result = ucli("devices", "remove", "Switch")
+
+    assert result.exit_code == 0, result.output
+    assert "reset to factory defaults" in result.stderr
+    assert terminal.asked == ["Type the device's name to remove it"]
+    assert [r.method for r in api.requests if r.method != "GET"] == ["DELETE"]
+
+
+def test_remove_with_another_name_typed_removes_nothing(
+    ucli: Ucli, api: FakeApi, terminal: ScriptedTerminal
+):
+    terminal.answers = ["switch"]
+
+    result = ucli("devices", "remove", "Switch")
+
+    assert result.exit_code != 0
+    assert "That did not match; nothing was changed." in result.stderr
+    assert all(request.method == "GET" for request in api.requests)

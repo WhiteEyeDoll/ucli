@@ -91,7 +91,9 @@ async def test_an_action_shows_what_it_acts_on(
         return network.name
 
     deleted = await changes.act(
-        networks, iot, delete, confirm=lambda network: shown.append(network.name)
+        lambda: networks.get(iot),
+        delete,
+        confirm=lambda network: shown.append(network.name),
     )
 
     assert shown == ["iot"] == [deleted]
@@ -111,7 +113,9 @@ def _change(networks: Networks, network_id: UUID) -> Awaitable[object]:
 
 def _act(networks: Networks, network_id: UUID) -> Awaitable[object]:
     return changes.act(
-        networks, network_id, lambda _: networks.delete(network_id), confirm=refuse
+        lambda: networks.get(network_id),
+        lambda _: networks.delete(network_id),
+        confirm=refuse,
     )
 
 

@@ -33,6 +33,9 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli firewall-policies move POLICY --before PLACE \| --after PLACE [--yes]` | The same, for a policy among those between the same two zones; a place is a policy, or `system-defined` for the system-defined policies, which a policy may be moved past |
 | `ucli firewall-policies logging POLICY [--syslog\|--no-syslog] [--flows\|--no-flows] [--yes]` | Patches only whether a policy logs what it matches to syslog, and reports it in Insights Flows, once confirmed; a derived policy is refused before asking, and Network 10.6 refuses flows |
 | `ucli devices list`, `get`, `statistics` | Lists a site's adopted devices, and shows one in full, with its ports and radios as tables, or its latest statistics, such as its uptime, load, and uplink rates |
+| `ucli devices adopt MAC-ADDRESS [--ignore-device-limit] [--yes]` | Adopts a device pending adoption into the site, once confirmed, and says its state, which is ADOPTING for a while |
+| `ucli devices restart DEVICE [--yes]` | Restarts a device, once confirmed |
+| `ucli devices remove DEVICE [--yes]` | Removes a device from the site, which resets one that is online to factory defaults, once its name is typed, as for `delete` |
 | `ucli devices power-cycle DEVICE PORT [--yes]` | Cuts a port's PoE power and restores it, restarting what it powers, once confirmed; the console refuses a port without PoE |
 | `ucli device-tags list`, `radius-profiles list`, `vpn-servers list`, `site-to-site-vpn-tunnels list`, `wans list` | Lists a site's device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs, which the API has no get of; WANs cannot be filtered |
 | `ucli countries list`, `dpi-applications list`, `dpi-categories list` | Lists the console's countries, whose codes a firewall policy's regions are, and the applications and categories of applications its deep packet inspection recognises, whose IDs a policy's traffic filters name |

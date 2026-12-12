@@ -35,12 +35,6 @@ class Changeable[D, W](Protocol):
     async def update(self, resource_id: UUID, write: W, /) -> D: ...
 
 
-class Readable[D](Protocol):
-    """A resource whose items are read one at a time."""
-
-    async def get(self, resource_id: UUID, /) -> D: ...
-
-
 class Reorderable[O](Protocol):
     """Items that apply in an order, ``O``, which is read, and replaced,
     whole."""
@@ -81,16 +75,15 @@ async def change[D, W](
 
 
 async def act[D, R](
-    resource: Readable[D],
-    resource_id: UUID,
+    read: Callable[[], Awaitable[D]],
     action: Callable[[D], Awaitable[R]],
     *,
     confirm: Callable[[D], None],
 ) -> R:
-    """Do ``action`` to the item ``resource_id``, such as delete it, once
+    """Do ``action`` to the item ``read`` reads, such as delete it, once
     ``confirm``, shown the item, lets it through; what ``action``, given the
     item as it was before, returns."""
-    item = await resource.get(resource_id)
+    item = await read()
     await asyncio.to_thread(confirm, item)
     return await action(item)
 

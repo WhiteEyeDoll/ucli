@@ -1,5 +1,6 @@
 """Devices: their overviews, details, and latest statistics, filtering by
-what they have, and their ports' actions."""
+what they have, adopting, restarting, and removing one, and their ports'
+actions."""
 
 import json
 from uuid import UUID
@@ -10,7 +11,13 @@ from tests.support.fake_api import DEVICES, SITE_ID, FakeApi
 from ucli.client import Client
 from ucli.errors import ApiError, NotFoundError, ResponseError, UcliError
 from ucli.filters import field
-from ucli.resources.devices import Devices, DeviceSummary, PortPowerCycle
+from ucli.resources.devices import (
+    DeviceAdoption,
+    DeviceRestart,
+    Devices,
+    DeviceSummary,
+    PortPowerCycle,
+)
 
 POWER_CYCLE = PortPowerCycle(action="POWER_CYCLE")
 
@@ -120,3 +127,48 @@ async def test_the_console_refuses_a_port_that_cannot_power_cycle(
         await devices.port_action(
             await devices.resolve(device), port, action=POWER_CYCLE
         )
+
+
+async def test_an_adopted_device_leaves_the_pending_ones(
+    client: Client, devices: Devices
+) -> None:
+    pending = await client.pending_devices.find("00:00:5e:00:53:21")
+
+    adopted = await devices.adopt(
+        DeviceAdoption(mac_address=pending.mac_address, ignore_device_limit=False)
+    )
+
+    assert (adopted.mac_address, adopted.name, adopted.state) == (
+        pending.mac_address,
+        "U7 Pro",
+        "ADOPTING",
+    )
+    assert adopted.unknown_fields() == ()
+    assert await devices.get(adopted.id) == adopted
+    with pytest.raises(NotFoundError, match="No device pending adoption"):
+        await client.pending_devices.find(pending.mac_address)
+
+
+async def test_the_console_refuses_to_adopt_a_device_it_does_not_know(
+    devices: Devices,
+) -> None:
+    with pytest.raises(ApiError) as raised:
+        await devices.adopt(
+            DeviceAdoption(mac_address="00:00:5e:00:53:99", ignore_device_limit=False)
+        )
+
+    assert raised.value.api_code == "api.device.adoption.unknown-device"
+
+
+async def test_a_device_is_restarted_and_removed(
+    devices: Devices, api: FakeApi
+) -> None:
+    switch = await devices.resolve("Switch")
+
+    await devices.act(switch, action=DeviceRestart(action="RESTART"))
+    await devices.remove(switch)
+
+    sent = [(r.method, r.content) for r in api.requests if r.method != "GET"]
+    assert sent == [("POST", b'{"action":"RESTART"}'), ("DELETE", b"")]
+    with pytest.raises(NotFoundError):
+        await devices.get(switch)

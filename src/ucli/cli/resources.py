@@ -33,6 +33,7 @@ from ucli.application.documents import (
 from ucli.cli.completion import completing
 from ucli.cli.editing import (
     confirm,
+    confirm_by_typing,
     difference,
     edited,
     read_file,
@@ -41,7 +42,7 @@ from ucli.cli.editing import (
 from ucli.cli.invocation import Invocation, current
 from ucli.cli.output import Table, View, flatten, show
 from ucli.cli.templates import template
-from ucli.errors import InputError, UcliError
+from ucli.errors import InputError
 from ucli.filters import parse
 from ucli.models import Entry, Item, Payload, Record, WriteModel
 from ucli.resources.editable import Editable, EditableDetails
@@ -473,7 +474,9 @@ def _delete[S: Item, D: EditableDetails, W: WriteModel](
                 await resource.delete(resource_id)
                 return item
 
-            return await changes.act(resource, resource_id, delete, confirm=confirmed)
+            return await changes.act(
+                lambda: resource.get(resource_id), delete, confirm=confirmed
+            )
 
     gone = asyncio.run(deleted())
     typer.echo(f"Deleted the {kind.noun} '{kind.name(gone)}'.", err=True)
@@ -544,19 +547,14 @@ def _confirm_deletion[S: Item, D: EditableDetails, W: WriteModel](
 ) -> None:
     """Show what will be deleted, and go on only when the user types its
     name, or ``--yes`` confirmed it."""
-    typer.echo(f"The {kind.noun} {kind.identified(item)} will be deleted.", err=True)
-    if warning is not None:
-        typer.echo(warning, err=True)
-    if yes:
-        return
-    answer = invocation.runtime.terminal.prompt(
-        f"Type the {kind.noun}'s {kind.reference} to delete it"
+    shown = f"The {kind.noun} {kind.identified(item)} will be deleted."
+    confirm_by_typing(
+        invocation,
+        shown if warning is None else f"{shown}\n{warning}",
+        asked=f"Type the {kind.noun}'s {kind.reference} to delete it",
+        expected=kind.name(item),
+        yes=yes,
     )
-    if answer != kind.name(item):
-        raise UcliError(
-            f"The {kind.reference} did not match; nothing was deleted.",
-            code="cancelled",
-        )
 
 
 def _document(text: str) -> dict[str, object]:

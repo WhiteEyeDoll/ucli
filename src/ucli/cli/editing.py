@@ -87,3 +87,17 @@ def confirm(invocation: Invocation, shown: str, *, yes: bool) -> None:
     require_confirmation(invocation, yes=yes)
     if not invocation.runtime.terminal.confirm("Apply"):
         raise UcliError("Nothing was changed.", code="cancelled")
+
+
+def confirm_by_typing(
+    invocation: Invocation, shown: str, *, asked: str, expected: str, yes: bool
+) -> None:
+    """Show ``shown``, what a change that cannot be undone will do, and go
+    on only if the user, ``asked``, types ``expected``, such as the item's
+    name, or ``--yes`` confirmed it in advance."""
+    typer.echo(shown, err=True)
+    if yes:
+        return
+    require_confirmation(invocation, yes=yes)
+    if invocation.runtime.terminal.prompt(asked) != expected:
+        raise UcliError("That did not match; nothing was changed.", code="cancelled")

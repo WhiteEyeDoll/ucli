@@ -170,8 +170,7 @@ def _act(
             clients = await console.clients()
             client_id = await clients.resolve(reference)
             return await changes.act(
-                clients,
-                client_id,
+                lambda: clients.get(client_id),
                 lambda _: clients.act(client_id, action=action),
                 confirm=lambda shown: confirm(invocation, warning(shown), yes=yes),
             )
