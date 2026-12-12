@@ -3,8 +3,9 @@ switches, and access points.
 
 A list shows each device's overview, a ``DeviceSummary``, whose ``features``
 and ``interfaces`` name what it has; a get shows its details, a ``Device``,
-with its ports and radios. Devices are read here; adopting, removing, and
-restarting one, and its statistics, are not in ucli yet.
+with its ports and radios; and its latest statistics, a ``DeviceStatistics``.
+Devices are read here; adopting, removing, and restarting one are not in
+ucli yet.
 
 The devices pending adoption are the console's, not a site's: a
 ``PendingDevice`` has no ID until a site adopts it, and its MAC address tells
@@ -194,6 +195,42 @@ class Device(_Device):
     uplink: DeviceUplink | None = None
 
 
+class UplinkStatistics(Payload):
+    """What a device's uplink carries, by the latest statistics."""
+
+    tx_rate_bps: int | None = None
+    rx_rate_bps: int | None = None
+
+
+class RadioStatistics(Payload):
+    """A radio's latest statistics."""
+
+    frequency_ghz: RadioFrequency = Field(alias="frequencyGHz")
+    tx_retries_pct: float | None = None
+
+
+class InterfaceStatistics(Payload):
+    """The latest statistics of a device's physical interfaces."""
+
+    radios: tuple[RadioStatistics, ...] | None = None
+
+
+class DeviceStatistics(Payload):
+    """A device's latest statistics, as of its last heartbeat; what a
+    device does not report is absent."""
+
+    uptime_sec: int | None = None
+    last_heartbeat_at: AwareDatetime | None = None
+    next_heartbeat_at: AwareDatetime | None = None
+    load_average_1_min: float | None = None
+    load_average_5_min: float | None = None
+    load_average_15_min: float | None = None
+    cpu_utilization_pct: float | None = None
+    memory_utilization_pct: float | None = None
+    uplink: UplinkStatistics | None = None
+    interfaces: InterfaceStatistics
+
+
 _HARDWARE_FILTERS = (
     FilterProperty(name="macAddress", type="STRING", functions=EQUALITY),
     FilterProperty(name="ipAddress", type="STRING", functions=EQUALITY),
@@ -226,6 +263,7 @@ PENDING_DEVICE_FILTERS = Filterable(properties=_HARDWARE_FILTERS)
 
 _PAGE = TypeAdapter(Page[DeviceSummary])
 _DEVICE = TypeAdapter(Device)
+_STATISTICS = TypeAdapter(DeviceStatistics)
 
 
 class Devices(Detailed[DeviceSummary, Device]):
@@ -239,6 +277,12 @@ class Devices(Detailed[DeviceSummary, Device]):
             ),
             page=_PAGE,
             details=_DEVICE,
+        )
+
+    async def statistics(self, device_id: DeviceId, /) -> DeviceStatistics:
+        """The latest statistics of the device ``device_id``."""
+        return await self._transport.get(
+            f"{self._item(device_id)}/statistics/latest", _STATISTICS
         )
 
 

@@ -2,21 +2,26 @@
 adopted, and those the console sees pending adoption, read only.
 
 The commands come from ``ucli.cli.resources``; what is a device's own is
-here: its columns, and its ports and radios, shown as tables of their own.
+here: its columns, its ports and radios, shown as tables of their own, and
+``statistics``.
 """
 
+import asyncio
 from collections.abc import Mapping
+from typing import Annotated
 from uuid import UUID
 
 import typer
 
 from ucli.application.console import Console
 from ucli.application.documents import document
-from ucli.cli.output import Table, View, flatten, text
+from ucli.cli.invocation import current
+from ucli.cli.output import Table, View, flatten, show, text
 from ucli.cli.resources import ListingKind, ReadableKind, add_listing, add_reading
 from ucli.resources.devices import (
     Device,
     Devices,
+    DeviceStatistics,
     DeviceSummary,
     PendingDevice,
     PendingDevices,
@@ -114,6 +119,37 @@ DEVICES = _Devices()
 
 app = typer.Typer(help="The devices a site has adopted.", no_args_is_help=True)
 add_reading(app, DEVICES)
+
+
+@app.command("statistics")
+def statistics(
+    context: typer.Context, device: Annotated[str, DEVICES.argument()]
+) -> None:
+    """Show a device's latest statistics, such as its uptime and load."""
+    invocation = current(context)
+
+    async def read() -> DeviceStatistics:
+        async with invocation.console() as console:
+            devices = await console.devices()
+            return await devices.statistics(await devices.resolve(device))
+
+    latest = asyncio.run(read())
+    shown = document(latest)
+    shown.pop("interfaces", None)
+    views: list[View] = [flatten(shown)]
+    radios = latest.interfaces.radios or ()
+    if radios:
+        views.append(
+            Table(
+                columns=("GHZ", "TX RETRIES %"),
+                rows=tuple(
+                    (str(radio.frequency_ghz), text(radio.tx_retries_pct))
+                    for radio in radios
+                ),
+            )
+        )
+    show(invocation.output, document(latest), *views)
+
 
 pending = typer.Typer(
     help="The devices the console sees pending adoption.", no_args_is_help=True

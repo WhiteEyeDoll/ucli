@@ -1,5 +1,6 @@
 """Devices against the test server: the emulated gateway and switch it
-adopted, read through the models, and filtered by what they have."""
+adopted, read through the models with their latest statistics, and filtered
+by what they have."""
 
 from uuid import UUID
 
@@ -43,3 +44,16 @@ async def test_devices_are_filtered_by_what_they_have(
     assert [str(device.id) for device in switching] == [server.switch_id]
     portless = await devices.list(where=field("interfaces").is_empty())
     assert [str(device.id) for device in portless] == [server.gateway_id]
+
+
+async def test_the_adopted_devices_latest_statistics_read(
+    devices: Devices, server: ServerState
+):
+    gateway = await devices.statistics(UUID(server.gateway_id))
+    switch = await devices.statistics(UUID(server.switch_id))
+
+    assert gateway.unknown_fields() == switch.unknown_fields() == ()
+    assert gateway.uptime_sec is not None
+    assert gateway.last_heartbeat_at is not None
+    assert gateway.uplink is not None
+    assert gateway.uplink.tx_rate_bps is not None

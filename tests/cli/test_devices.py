@@ -1,11 +1,12 @@
-"""``ucli devices``: reading the devices a site has adopted."""
+"""``ucli devices``: reading the devices a site has adopted, and their latest
+statistics."""
 
 import json
 
 import pytest
 
 from tests.cli.conftest import Ucli
-from tests.support.fake_api import DEVICES, FakeApi
+from tests.support.fake_api import DEVICE_STATISTICS, DEVICES, FakeApi
 from tests.support.snapshots import render_result
 
 pytestmark = pytest.mark.usefixtures("home")
@@ -50,3 +51,13 @@ def test_get_as_json_holds_the_apis_shape(ucli: Ucli):
 
 def test_devices_cannot_be_changed(ucli: Ucli):
     assert ucli("devices", "edit", "Switch").exit_code == 2
+
+
+def test_statistics_show_radios_as_a_table(ucli: Ucli, snapshot):
+    assert render_result(ucli("devices", "statistics", "Hall")) == snapshot
+
+
+def test_statistics_as_json_hold_the_apis_shape(ucli: Ucli):
+    result = ucli("-o", "json", "devices", "statistics", "Switch")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == DEVICE_STATISTICS

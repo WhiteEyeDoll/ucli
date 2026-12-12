@@ -1,4 +1,5 @@
-"""Devices: their overviews and details, and filtering by what they have."""
+"""Devices: their overviews, details, and latest statistics, and filtering
+by what they have."""
 
 from uuid import UUID
 
@@ -6,7 +7,7 @@ import pytest
 
 from tests.support.fake_api import DEVICES, SITE_ID, FakeApi
 from ucli.client import Client
-from ucli.errors import ResponseError
+from ucli.errors import NotFoundError, ResponseError
 from ucli.filters import field
 from ucli.resources.devices import Devices, DeviceSummary
 
@@ -67,3 +68,24 @@ async def test_a_radio_on_no_band_is_refused(client: Client, api: FakeApi) -> No
 
     with pytest.raises(ResponseError, match=r"interfaces\.radios\[0\]\.frequencyGHz"):
         await client.devices(SITE_ID).get(hall)
+
+
+async def test_a_devices_latest_statistics_are_read(devices: Devices) -> None:
+    latest = await devices.statistics(await devices.resolve("Hall"))
+
+    assert latest.unknown_fields() == ()
+    assert latest.load_average_1_min == 0.12
+    assert latest.last_heartbeat_at is not None
+    assert latest.last_heartbeat_at.tzinfo is not None
+    radios = latest.interfaces.radios or ()
+    assert [(radio.frequency_ghz, radio.tx_retries_pct) for radio in radios] == [
+        (2.4, 1.5),
+        (5, None),
+    ]
+
+
+async def test_no_statistics_are_read_of_a_device_not_adopted(
+    devices: Devices,
+) -> None:
+    with pytest.raises(NotFoundError):
+        await devices.statistics(UUID(int=1))

@@ -489,6 +489,25 @@ DERIVED_FIREWALL_POLICY: Wire = {
 (spec/known-differences.toml: unnamed-derived-policy), as a get shows it."""
 
 
+DEVICE_STATISTICS: Wire = {
+    "uptimeSec": 15517,
+    "lastHeartbeatAt": "2026-01-02T04:05:06Z",
+    "nextHeartbeatAt": "2026-01-02T04:05:20Z",
+    "loadAverage1Min": 0.12,
+    "loadAverage5Min": 0.08,
+    "loadAverage15Min": 0.05,
+    "cpuUtilizationPct": 2.0,
+    "memoryUtilizationPct": 50.0,
+    "uplink": {"txRateBps": 1200, "rxRateBps": 3400},
+    "interfaces": {
+        "radios": [
+            {"frequencyGHz": 2.4, "txRetriesPct": 1.5},
+            {"frequencyGHz": 5},
+        ]
+    },
+}
+"""The latest statistics of every adopted device, as the console shows them."""
+
 COUNTRIES: list[Wire] = [
     {"code": "FI", "name": "Finland"},
     {"code": "SE", "name": "Sweden"},
@@ -1016,6 +1035,11 @@ class FakeApi:
             *self._networks.routes(r"sites/([^/]+)/networks", writable=True),
             *self._dns_policies.routes(r"sites/([^/]+)/dns/policies", writable=True),
             *self._devices.routes(r"sites/([^/]+)/devices", writable=False),
+            (
+                r"sites/([^/]+)/devices/([^/]+)/statistics/latest",
+                "GET",
+                self._statistics,
+            ),
             *self._traffic_matching_lists.routes(
                 r"sites/([^/]+)/traffic-matching-lists", writable=True
             ),
@@ -1027,6 +1051,12 @@ class FakeApi:
                 r"sites/([^/]+)/firewall/policies", writable=True
             ),
         ]
+
+    def _statistics(
+        self, _: httpx.Request, site_id: str, device_id: str
+    ) -> httpx.Response:
+        adopted = device_id in self._devices.by_site.get(site_id, {})
+        return _json(DEVICE_STATISTICS) if adopted else _missing()
 
     def _references(
         self, _: httpx.Request, site_id: str, network_id: str
