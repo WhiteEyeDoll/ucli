@@ -5,6 +5,10 @@ A list shows each device's overview, a ``DeviceSummary``, whose ``features``
 and ``interfaces`` name what it has; a get shows its details, a ``Device``,
 with its ports and radios. Devices are read here; adopting, removing, and
 restarting one, and its statistics, are not in ucli yet.
+
+The devices pending adoption are the console's, not a site's: a
+``PendingDevice`` has no ID until a site adopts it, and its MAC address tells
+it apart.
 """
 
 from ipaddress import IPv4Address, IPv6Address
@@ -24,8 +28,8 @@ from ucli.filters import (
     Filterable,
     FilterProperty,
 )
-from ucli.models import Item, Metadata, Payload, ResourceId
-from ucli.resources.listing import BY_ID, BY_NAME, Detailed, Endpoint
+from ucli.models import Entry, Item, Metadata, Payload, ResourceId, SetOf
+from ucli.resources.listing import BY_ID, BY_NAME, Detailed, Endpoint, Listing
 from ucli.resources.sites import SiteId
 from ucli.transport import Page, Transport
 
@@ -62,13 +66,14 @@ def _a_band(frequency: float) -> float:
 type RadioFrequency = Annotated[int | float, AfterValidator(_a_band)]
 
 
-class _Device(Item):
-    """What a list and a get both show of a device."""
+type DeviceFeature = Literal["switching", "accessPoint", "gateway"]
 
-    id: DeviceId
+
+class _Hardware(Payload):
+    """What the console shows of any device it knows, adopted or not."""
+
     mac_address: MacAddress
     ip_address: IPv4Address | IPv6Address
-    name: str
     model: str
     state: DeviceState
     supported: bool
@@ -78,10 +83,29 @@ class _Device(Item):
     """Whether newer firmware is available for the device."""
 
 
+class _Device(_Hardware, Item):
+    """What a list and a get both show of an adopted device."""
+
+    id: DeviceId
+    name: str
+
+
+class PendingDevice(_Hardware, Entry):
+    """A device waiting for a site to adopt it."""
+
+    features: SetOf[DeviceFeature]
+    """What the device does."""
+    adoption_target_site_ids: SetOf[SiteId]
+    """The IDs of the sites that may adopt the device."""
+
+    def key(self) -> str:
+        return self.mac_address
+
+
 class DeviceSummary(_Device):
     """A device as a list shows it."""
 
-    features: tuple[Literal["switching", "accessPoint", "gateway"], ...]
+    features: tuple[DeviceFeature, ...]
     """What the device does."""
     interfaces: tuple[Literal["ports", "radios"], ...]
     """What physical interfaces the device has."""
@@ -170,29 +194,35 @@ class Device(_Device):
     uplink: DeviceUplink | None = None
 
 
+_HARDWARE_FILTERS = (
+    FilterProperty(name="macAddress", type="STRING", functions=EQUALITY),
+    FilterProperty(name="ipAddress", type="STRING", functions=EQUALITY),
+    FilterProperty(name="model", type="STRING", functions=EQUALITY),
+    FilterProperty(name="state", type="STRING", functions=EQUALITY),
+    FilterProperty(name="supported", type="BOOLEAN", functions=SAME),
+    FilterProperty(
+        name="firmwareVersion",
+        type="STRING",
+        functions=PRESENCE | EQUALITY | ORDER | LIKE,
+    ),
+    FilterProperty(name="firmwareUpdatable", type="BOOLEAN", functions=SAME),
+    FilterProperty(
+        name="features", type="SET(STRING)", functions=MEMBERSHIP | EMPTINESS
+    ),
+)
+
 DEVICE_FILTERS = Filterable(
     properties=(
         BY_ID,
-        FilterProperty(name="macAddress", type="STRING", functions=EQUALITY),
-        FilterProperty(name="ipAddress", type="STRING", functions=EQUALITY),
         BY_NAME,
-        FilterProperty(name="model", type="STRING", functions=EQUALITY),
-        FilterProperty(name="state", type="STRING", functions=EQUALITY),
-        FilterProperty(name="supported", type="BOOLEAN", functions=SAME),
-        FilterProperty(
-            name="firmwareVersion",
-            type="STRING",
-            functions=PRESENCE | EQUALITY | ORDER | LIKE,
-        ),
-        FilterProperty(name="firmwareUpdatable", type="BOOLEAN", functions=SAME),
-        FilterProperty(
-            name="features", type="SET(STRING)", functions=MEMBERSHIP | EMPTINESS
-        ),
+        *_HARDWARE_FILTERS,
         FilterProperty(
             name="interfaces", type="SET(STRING)", functions=MEMBERSHIP | EMPTINESS
         ),
     )
 )
+
+PENDING_DEVICE_FILTERS = Filterable(properties=_HARDWARE_FILTERS)
 
 _PAGE = TypeAdapter(Page[DeviceSummary])
 _DEVICE = TypeAdapter(Device)
@@ -209,4 +239,19 @@ class Devices(Detailed[DeviceSummary, Device]):
             ),
             page=_PAGE,
             details=_DEVICE,
+        )
+
+
+class PendingDevices(Listing[PendingDevice]):
+    """The devices waiting for one of the console's sites to adopt them."""
+
+    def __init__(self, transport: Transport) -> None:
+        super().__init__(
+            transport,
+            Endpoint(
+                path="pending-devices",
+                filters=PENDING_DEVICE_FILTERS,
+                noun="pending device",
+            ),
+            page=TypeAdapter(Page[PendingDevice]),
         )

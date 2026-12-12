@@ -87,8 +87,11 @@ class ReadableKind[S: Item, D: Payload](ListingKind[S]):
     """What ``get`` needs to know too, of a resource whose details are
     ``D``."""
 
-    reference: str
-    """What names one, besides its ID, such as ``name``."""
+    @property
+    @abstractmethod
+    def reference(self) -> str | None:
+        """What names one, besides its ID, such as ``name``; None for one
+        only its ID names, such as a LAG."""
 
     @abstractmethod
     async def opened(self, console: Console) -> Detailed[S, D]:
@@ -108,9 +111,10 @@ class ReadableKind[S: Item, D: Payload](ListingKind[S]):
 
     def argument(self) -> typer.models.ArgumentInfo:
         """The argument that names one, or gives its ID."""
+        named = "ID" if self.reference is None else f"{self.reference} or ID"
         return typer.Argument(
             metavar=self.noun.lower().replace(" ", "-"),
-            help=f"The {self.noun}'s {self.reference} or ID.",
+            help=f"The {self.noun}'s {named}.",
             autocompletion=completing(self.names),
         )
 
@@ -118,6 +122,11 @@ class ReadableKind[S: Item, D: Payload](ListingKind[S]):
 class EditableKind[S: Item, D: EditableDetails, W: WriteModel](ReadableKind[S, D]):
     """What ``create``, ``edit``, and ``delete`` need to know too, of a
     resource whose creates and updates send ``W``."""
+
+    @property
+    @abstractmethod
+    def reference(self) -> str:
+        """What names one, besides its ID, which a delete asks for."""
 
     write: TypeAdapter[W]
     kept: Collection[str]

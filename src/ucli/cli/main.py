@@ -20,6 +20,7 @@ from ucli.cli.commands import (
     profile,
     radius_profiles,
     sites,
+    switching,
     traffic_matching_lists,
     vpn,
     wans,
@@ -54,6 +55,7 @@ app.add_typer(sites.app, name="sites")
 app.add_typer(networks.app, name="networks")
 app.add_typer(dns_policies.app, name="dns-policies")
 app.add_typer(devices.app, name="devices")
+app.add_typer(devices.pending, name="pending-devices")
 app.add_typer(traffic_matching_lists.app, name="traffic-matching-lists")
 app.add_typer(acl_rules.app, name="acl-rules")
 app.add_typer(firewall_zones.app, name="firewall-zones")
@@ -63,6 +65,9 @@ app.add_typer(radius_profiles.app, name="radius-profiles")
 app.add_typer(vpn.servers, name="vpn-servers")
 app.add_typer(vpn.tunnels, name="site-to-site-vpn-tunnels")
 app.add_typer(wans.app, name="wans")
+app.add_typer(switching.lags, name="lags")
+app.add_typer(switching.mc_lag_domains, name="mc-lag-domains")
+app.add_typer(switching.switch_stacks, name="switch-stacks")
 app.add_typer(countries.app, name="countries")
 app.add_typer(dpi.applications, name="dpi-applications")
 app.add_typer(dpi.categories, name="dpi-categories")

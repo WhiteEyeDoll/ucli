@@ -1,0 +1,16 @@
+exit code: 0
+--- stdout ---
+id                           00000000-0000-4000-8000-000000000101
+name                         core
+lags[0].id                   00000000-0000-4000-8000-0000000000f1
+lags[0].members[0].deviceId  00000000-0000-4000-8000-0000000000d1
+lags[0].members[0].portIdxs  3
+lags[0].metadata.origin      USER_DEFINED
+peers[0].deviceId            00000000-0000-4000-8000-0000000000d1
+peers[0].linkPortIdxs        25
+peers[0].role                TOP
+peers[1].deviceId            00000000-0000-4000-8000-0000000000d2
+peers[1].linkPortIdxs        25
+peers[1].role                BOTTOM
+metadata.origin              USER_DEFINED
+--- stderr ---

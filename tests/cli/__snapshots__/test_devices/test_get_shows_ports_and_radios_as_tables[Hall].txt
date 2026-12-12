@@ -3,11 +3,11 @@ exit code: 0
 id                    00000000-0000-4000-8000-000000000103
 macAddress            00:00:5e:00:53:03
 ipAddress             192.0.2.4
-name                  Hall
 model                 U7 Pro
 state                 OFFLINE
 supported             true
 firmwareUpdatable     false
+name                  Hall
 configurationId       5c4b1e2d0f3a6978
 features.accessPoint
 

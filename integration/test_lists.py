@@ -1,4 +1,4 @@
-"""The lists that have no get, against the test server: each reads what the
+"""The read-only lists, against the test server: each reads what the
 server lists, with no unknown fields, and the filters it takes."""
 
 from collections.abc import Callable
@@ -9,7 +9,7 @@ import pytest
 
 from integration.server import ServerState
 from ucli.client import Client
-from ucli.filters import field
+from ucli.filters import Expression, field
 from ucli.resources.listing import Listing
 
 # Each list holds its own kind of entry.
@@ -27,6 +27,10 @@ LISTS: list[tuple[str, Opened]] = [
         lambda client, site_id: client.site_to_site_vpn_tunnels(site_id),
     ),
     ("wans", lambda client, site_id: client.wans(site_id)),
+    ("pending devices", lambda client, _: client.pending_devices),
+    ("lags", lambda client, site_id: client.lags(site_id)),
+    ("mc-lag domains", lambda client, site_id: client.mc_lag_domains(site_id)),
+    ("switch stacks", lambda client, site_id: client.switch_stacks(site_id)),
 ]
 
 
@@ -67,3 +71,40 @@ async def test_a_derived_radius_profile_escapes_a_filter_on_its_origin(
 
     assert uid.metadata.origin == "DERIVED"
     assert uid.id not in {profile.id for profile in (*derived, *others)}
+
+
+SWITCH = UUID(int=1)
+
+FILTERED: list[tuple[str, Opened, Expression]] = [
+    (
+        "pending devices",
+        lambda client, _: client.pending_devices,
+        field("features").contains("switching"),
+    ),
+    (
+        "lags",
+        lambda client, site_id: client.lags(site_id),
+        field("type").eq("LOCAL") & field("members.portIdxs").contains(1),
+    ),
+    (
+        "mc-lag domains",
+        lambda client, site_id: client.mc_lag_domains(site_id),
+        field("peers.deviceId").contains(SWITCH),
+    ),
+    (
+        "switch stacks",
+        lambda client, site_id: client.switch_stacks(site_id),
+        field("units.macAddress").contains("00:00:5e:00:53:31"),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("opened", "where"),
+    [(opened, where) for _, opened, where in FILTERED],
+    ids=[name for name, _, _ in FILTERED],
+)
+async def test_the_server_takes_a_filter_on_what_a_list_holds(
+    client: Client, server: ServerState, opened: Opened, where: Expression
+):
+    assert await opened(client, UUID(server.site_id)).list(where=where) == ()

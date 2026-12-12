@@ -1,0 +1,6 @@
+exit code: 0
+--- stdout ---
+MAC ADDRESS        MODEL          STATE             IP ADDRESS  SUPPORTED  FIRMWARE
+00:00:5e:00:53:21  U7 Pro         PENDING_ADOPTION  192.0.2.21  true       8.0.12
+00:00:5e:00:53:22  USW Flex Mini  PENDING_ADOPTION  192.0.2.22  false
+--- stderr ---

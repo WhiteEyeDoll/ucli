@@ -34,6 +34,8 @@ ucli [GLOBAL OPTIONS] RESOURCE ACTION [ARGUMENTS] [OPTIONS]
 | `ucli devices list`, `get` | Lists a site's adopted devices, and shows one in full, with its ports and radios as tables |
 | `ucli device-tags list`, `radius-profiles list`, `vpn-servers list`, `site-to-site-vpn-tunnels list`, `wans list` | Lists a site's device tags, RADIUS profiles, VPN servers, site-to-site VPN tunnels, and WANs, which the API has no get of; WANs cannot be filtered |
 | `ucli countries list`, `dpi-applications list`, `dpi-categories list` | Lists the console's countries, whose codes a firewall policy's regions are, and the applications and categories of applications its deep packet inspection recognises, whose IDs a policy's traffic filters name |
+| `ucli pending-devices list` | Lists the devices the console sees pending adoption, by their MAC addresses |
+| `ucli lags list`, `get`, `mc-lag-domains list`, `get`, `switch-stacks list`, `get` | Lists a site's link aggregation groups (LAGs), MC-LAG domains, and switch stacks, naming their switches by device name, and shows one in full; a LAG has no name, so `get` takes its ID |
 
 Every resource follows the same verbs: `list`, `get`, `create`, `edit`, and `delete`, from one implementation, `ucli.cli.resources`, which a resource gives only what is its own: its columns, the names of what its rows refer to by ID, such as a firewall policy's zones, which a table looks up once, the shapes it can take, such as a network's management types, and what it is named by; and, for `move`, the order an item has a place in. Global options: `--profile NAME` (`-p`), `--site SITE`, `--output table|json|yaml` (`-o`), `--version`, and `--help` (`-h`).
 

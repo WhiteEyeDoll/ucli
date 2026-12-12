@@ -19,6 +19,10 @@ Code, CLI output, and documents use these terms with these meanings.
 | Write model | What a create or update sends, such as `NetworkWrite`: a resource's settings, and nothing the console keeps. |
 | Wire name | A field's name in the API and in files, camelCase, such as `vlanId`; the Python name is snake_case, `vlan_id`. |
 | Device | A UniFi device a site has adopted, such as a gateway, switch, or access point. |
+| Pending device | A device the console sees waiting for a site to adopt it; it has no ID yet, so its MAC address tells it apart. |
+| LAG | A link aggregation group: switch ports bonded into one link, on one switch, across an MC-LAG domain's two switches, or across a switch stack's units. It has no name, only an ID. |
+| MC-LAG domain | Two switches paired, so a LAG can span both. |
+| Switch stack | Switches joined to act as one, whose units a LAG can span. |
 | DNS policy | A record a site's gateway answers DNS queries with, such as an A or an MX record, or a domain it forwards to another DNS server; named by its domain, which several may share. |
 | Management type | A network's `management`: `GATEWAY`, `SWITCH`, or `UNMANAGED`, deciding its shape. |
 | Filter | An expression in the API's filter syntax, such as `name.like('iot*')`; also its typed tree in `ucli.filters`. |

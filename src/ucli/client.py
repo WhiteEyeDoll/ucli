@@ -10,7 +10,7 @@ from ucli.models import Payload
 from ucli.resources.acl_rules import AclRules
 from ucli.resources.countries import Countries
 from ucli.resources.device_tags import DeviceTags
-from ucli.resources.devices import Devices
+from ucli.resources.devices import Devices, PendingDevices
 from ucli.resources.dns_policies import DnsPolicies
 from ucli.resources.dpi import DpiApplications, DpiCategories
 from ucli.resources.firewall_policies import FirewallPolicies
@@ -18,6 +18,7 @@ from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
 from ucli.resources.radius_profiles import RadiusProfiles
 from ucli.resources.sites import SiteId, Sites
+from ucli.resources.switching import Lags, McLagDomains, SwitchStacks
 from ucli.resources.traffic_matching_lists import TrafficMatchingLists
 from ucli.resources.vpn import SiteToSiteVpnTunnels, VpnServers
 from ucli.resources.wans import Wans
@@ -55,6 +56,7 @@ class Client:
             url, api_key=api_key, tls=tls, timeout=timeout, http=http
         )
         self.sites = Sites(self._transport)
+        self.pending_devices = PendingDevices(self._transport)
         self.countries = Countries(self._transport)
         self.dpi_applications = DpiApplications(self._transport)
         self.dpi_categories = DpiCategories(self._transport)
@@ -122,3 +124,15 @@ class Client:
     def wans(self, site_id: SiteId) -> Wans:
         """The WANs of the site ``site_id``; this sends nothing."""
         return Wans(self._transport, site_id)
+
+    def lags(self, site_id: SiteId) -> Lags:
+        """The LAGs of the site ``site_id``; this sends nothing."""
+        return Lags(self._transport, site_id)
+
+    def mc_lag_domains(self, site_id: SiteId) -> McLagDomains:
+        """The MC-LAG domains of the site ``site_id``; this sends nothing."""
+        return McLagDomains(self._transport, site_id)
+
+    def switch_stacks(self, site_id: SiteId) -> SwitchStacks:
+        """The switch stacks of the site ``site_id``; this sends nothing."""
+        return SwitchStacks(self._transport, site_id)

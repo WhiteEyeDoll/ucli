@@ -504,6 +504,39 @@ DPI_CATEGORIES: list[Wire] = [
 ]
 """DPI categories, as the console lists them."""
 
+PENDING_DEVICES: list[Wire] = [
+    {
+        "macAddress": "00:00:5e:00:53:21",
+        "ipAddress": "192.0.2.21",
+        "model": "U7 Pro",
+        "state": "PENDING_ADOPTION",
+        "supported": True,
+        "firmwareVersion": "8.0.12",
+        "firmwareUpdatable": True,
+        "features": ["accessPoint"],
+        "adoptionTargetSiteIds": [str(SITE_ID)],
+    },
+    {
+        "macAddress": "00:00:5e:00:53:22",
+        "ipAddress": "192.0.2.22",
+        "model": "USW Flex Mini",
+        "state": "PENDING_ADOPTION",
+        "supported": False,
+        "firmwareUpdatable": False,
+        "features": ["switching"],
+        "adoptionTargetSiteIds": [],
+    },
+]
+"""Devices pending adoption, as the console lists them."""
+
+SWITCH_IDS = (
+    "00000000-0000-4000-8000-0000000000d1",
+    "00000000-0000-4000-8000-0000000000d2",
+)
+"""The switches the switching samples name, by their device IDs."""
+
+_USER_DEFINED = {"origin": "USER_DEFINED"}
+
 LISTED: dict[str, list[Wire]] = {
     "device-tags": [
         {
@@ -536,9 +569,67 @@ LISTED: dict[str, list[Wire]] = {
         },
     ],
     "wans": [{"name": "Internet 1"}],
+    "switching/lags": [
+        {
+            "type": "LOCAL",
+            "members": [{"deviceId": SWITCH_IDS[0], "portIdxs": [1, 2]}],
+            "metadata": _USER_DEFINED,
+        },
+        {
+            "type": "MULTI_CHASSIS",
+            "mcLagDomainId": "00000000-0000-4000-8000-0000000000e1",
+            "members": [
+                {"deviceId": SWITCH_IDS[0], "portIdxs": [3]},
+                {"deviceId": SWITCH_IDS[1], "portIdxs": [3]},
+            ],
+            "metadata": _USER_DEFINED,
+        },
+        {
+            "type": "SWITCH_STACK",
+            "switchStackId": "00000000-0000-4000-8000-0000000000e2",
+            "members": [
+                {"unitId": 1, "unitMacAddress": "00:00:5e:00:53:31", "portIdxs": [5]},
+                {"unitId": 2, "unitMacAddress": "00:00:5e:00:53:32", "portIdxs": [5]},
+            ],
+            "metadata": _USER_DEFINED,
+        },
+    ],
+    "switching/mc-lag-domains": [
+        {
+            "name": "core",
+            "lags": [
+                {
+                    "id": "00000000-0000-4000-8000-0000000000f1",
+                    "members": [{"deviceId": SWITCH_IDS[0], "portIdxs": [3]}],
+                    "metadata": _USER_DEFINED,
+                }
+            ],
+            "peers": [
+                {"deviceId": SWITCH_IDS[0], "linkPortIdxs": [25], "role": "TOP"},
+                {"deviceId": SWITCH_IDS[1], "linkPortIdxs": [25], "role": "BOTTOM"},
+            ],
+            "metadata": _USER_DEFINED,
+        }
+    ],
+    "switching/switch-stacks": [
+        {
+            "name": "rack",
+            "lags": [],
+            "units": [
+                {
+                    "id": 1,
+                    "macAddress": "00:00:5e:00:53:31",
+                    "order": 1,
+                    "role": "ACTIVE_CONTROLLER",
+                },
+                {"id": 2, "macAddress": "00:00:5e:00:53:32"},
+            ],
+            "metadata": _USER_DEFINED,
+        }
+    ],
 }
 """What each read-only list of a site holds, by its path under the site, as
-the console lists it but for its ID."""
+the console lists it but for its ID; those with a get show the same."""
 
 
 class _Items:
@@ -901,6 +992,7 @@ class FakeApi:
         return [
             ("info", "GET", lambda _: _json({"applicationVersion": "11.1.61"})),
             ("sites", "GET", lambda request: _page(request, self.sites)),
+            ("pending-devices", "GET", lambda request: _page(request, PENDING_DEVICES)),
             *(
                 (
                     path,

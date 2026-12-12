@@ -1,0 +1,13 @@
+exit code: 0
+--- stdout ---
+type                       SWITCH_STACK
+id                         00000000-0000-4000-8000-000000000101
+metadata.origin            USER_DEFINED
+switchStackId              00000000-0000-4000-8000-0000000000e2
+members[0].unitId          1
+members[0].unitMacAddress  00:00:5e:00:53:31
+members[0].portIdxs        5
+members[1].unitId          2
+members[1].unitMacAddress  00:00:5e:00:53:32
+members[1].portIdxs        5
+--- stderr ---

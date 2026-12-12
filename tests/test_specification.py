@@ -35,6 +35,7 @@ from ucli.resources import (
     firewall_zones,
     networks,
     radius_profiles,
+    switching,
     traffic_matching_lists,
     vpn,
     wans,
@@ -106,6 +107,7 @@ UNIONS: list[tuple[TypeAliasType | type[BaseModel], str]] = [
     (firewall_policies.Schedule, "Firewall schedule"),
     (vpn.VpnServer, "VPN server overview"),
     (vpn.TunnelMetadata, "Site-to-site VPN tunnel metadata"),
+    (switching.Lag, "LAG details"),
 ]
 
 # Every other model, against its schema.
@@ -193,6 +195,19 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     ),
     (wans.Wan, "WAN overview"),
     (Page[wans.Wan], "WAN overview page"),
+    (devices.PendingDevice, "Device pending adoption"),
+    (Page[devices.PendingDevice], "Device pending adoption page"),
+    (Page[switching.Lag], "IntegrationLagPageDto"),
+    (switching.LagMember, "IntegrationLagMemberDto"),
+    (switching.StackLagMember, "IntegrationSwitchStackLagMemberDto"),
+    (switching.McLagDomain, "IntegrationMcLagDomainDto"),
+    (Page[switching.McLagDomain], "IntegrationMcLagDomainDtoPageDto"),
+    (switching.McLagDomainLag, "IntegrationMcLagLocalDto"),
+    (switching.McLagPeer, "IntegrationMcLagPeerDto"),
+    (switching.SwitchStack, "IntegrationSwitchStackDto"),
+    (Page[switching.SwitchStack], "IntegrationSwitchStackDtoPageDto"),
+    (switching.StackedLag, "IntegrationSwitchStackLagLocalDto"),
+    (switching.SwitchStackUnit, "IntegrationSwitchStackUnitDto"),
     (networks.DhcpGuarding, "Network DHCP Guarding"),
     (networks.AddressRange, "IP address range"),
     (networks.PxeConfiguration, "PXE Configuration"),
@@ -228,6 +243,10 @@ FILTERS: list[tuple[Filterable, str]] = [
     (vpn.VPN_SERVER_FILTERS, "getVpnServerPage"),
     (vpn.SITE_TO_SITE_VPN_TUNNEL_FILTERS, "getSiteToSiteVpnTunnelPage"),
     (wans.WAN_FILTERS, "getWansOverviewPage"),
+    (devices.PENDING_DEVICE_FILTERS, "getPendingDevicePage"),
+    (switching.LAG_FILTERS, "getLagPage"),
+    (switching.MC_LAG_DOMAIN_FILTERS, "getMcLagDomainPage"),
+    (switching.SWITCH_STACK_FILTERS, "getSwitchStackPage"),
 ]
 
 

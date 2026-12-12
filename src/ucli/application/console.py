@@ -17,6 +17,7 @@ from ucli.resources.firewall_zones import FirewallZones
 from ucli.resources.networks import Networks
 from ucli.resources.radius_profiles import RadiusProfiles
 from ucli.resources.sites import SiteId
+from ucli.resources.switching import Lags, McLagDomains, SwitchStacks
 from ucli.resources.traffic_matching_lists import TrafficMatchingLists
 from ucli.resources.vpn import SiteToSiteVpnTunnels, VpnServers
 from ucli.resources.wans import Wans
@@ -87,6 +88,18 @@ class Console:
     async def wans(self) -> Wans:
         """The site's WANs."""
         return self.client.wans(await self.site_id())
+
+    async def lags(self) -> Lags:
+        """The site's LAGs."""
+        return self.client.lags(await self.site_id())
+
+    async def mc_lag_domains(self) -> McLagDomains:
+        """The site's MC-LAG domains."""
+        return self.client.mc_lag_domains(await self.site_id())
+
+    async def switch_stacks(self) -> SwitchStacks:
+        """The site's switch stacks."""
+        return self.client.switch_stacks(await self.site_id())
 
 
 @asynccontextmanager
